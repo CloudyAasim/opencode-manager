@@ -21,7 +21,7 @@ import {
 import type { Session } from '../../auth'
 import type { Session as Conversation } from '@opencode-manager/shared/api/v1'
 import type { ProviderRegistry } from '../../providers/registry'
-import type { ProviderContext } from '../../providers/contract'
+import { SessionNotFoundError, type ProviderContext } from '../../providers/contract'
 import { principalFrom, principalIsAdmin, resolveAccessRoots } from '../../auth/ownership'
 import { isWithinRoots } from '../../auth/access-scope'
 import { callerVisibleSessions, sessionVisibleTo } from '../../services/session-scope'
@@ -152,7 +152,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
       return ok(c, SessionResponseSchema, { session: located.session })
     }),
@@ -168,7 +168,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -186,7 +186,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -200,7 +200,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -223,7 +223,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -249,7 +249,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -285,7 +285,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -316,7 +316,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -345,7 +345,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -369,7 +369,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -399,7 +399,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -433,7 +433,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -464,7 +464,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -506,7 +506,7 @@ export function createBffSessionRoutes(registry: ProviderRegistry, database: Dat
       const located = await locate(c, registry, database)
       if (located instanceof Response) return located
       if (!located.session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
 
       const provider = located.provider
@@ -555,7 +555,7 @@ async function locate(
     roots,
   )
   if (!visible) {
-    return fail(c, 404, 'not_found', 'No session is known under that id')
+    throw new SessionNotFoundError(sessionId)
   }
   return { session: location.session, directory: location.directory, provider }
 }

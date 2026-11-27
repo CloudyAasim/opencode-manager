@@ -221,7 +221,7 @@ export async function installApiMocks(page: Page, overrides: Partial<MockState> 
 
     if (state.latency.sessionMs) await sleep(state.latency.sessionMs)
     if (state.sessionDetailStatus !== 200) {
-      return json(route, { error: { code: 'not_found', message: 'No session is known under that id' } }, state.sessionDetailStatus)
+      return json(route, { error: { code: 'not_found', message: `No session is known under "${id}"` } }, state.sessionDetailStatus)
     }
     return json(route, { session: bffSessionShape(match ?? { id, directory: DEFAULT_REPO.fullPath }) })
   })

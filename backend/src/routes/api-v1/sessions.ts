@@ -13,7 +13,7 @@ import {
 } from '@opencode-manager/shared/api/v1'
 import type { Session } from '../../auth'
 import type { ProviderRegistry } from '../../providers/registry'
-import type { ListSessionsParams } from '../../providers/contract'
+import { SessionNotFoundError, type ListSessionsParams } from '../../providers/contract'
 import { principalFrom } from '../../auth/ownership'
 import { callerVisibleSessions } from '../../services/session-scope'
 import { fail, handle, ok } from './respond'
@@ -78,7 +78,7 @@ export function createSessionRoutes(registry: ProviderRegistry, database: Databa
       const provider = registry.resolve(agentIdOf(c))
       const session = await provider.getSession(c.req.param('id'), contextOf(c))
       if (!session) {
-        return fail(c, 404, 'not_found', 'No session is known under that id')
+        throw new SessionNotFoundError(c.req.param('id'))
       }
       return ok(c, SessionResponseSchema, { session })
     }),

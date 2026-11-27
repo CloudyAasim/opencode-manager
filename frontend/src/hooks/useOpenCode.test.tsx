@@ -59,7 +59,7 @@ describe('useDeleteSession', () => {
   it('删不掉的时候要说得出来', async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({
-        error: { code: 'not_found', message: 'No session is known under that id' },
+        error: { code: 'not_found', message: 'No session is known under "ses_1"' },
       }), { status: 404, headers: { 'Content-Type': 'application/json' } }),
     )
 

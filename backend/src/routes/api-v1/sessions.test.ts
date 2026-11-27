@@ -257,6 +257,18 @@ describe('版本化 API', () => {
     expect(body.error.code).toBe('not_found')
   })
 
+  it('说的是那一次会话的名字', async () => {
+    const { app } = createApp([new FakeAgentProvider()])
+
+    const res = await app.request('/api/v1/sessions/ses_missing')
+
+    expect(res.status).toBe(404)
+    const body = (await res.json()) as { error: { code: string; message: string } }
+    // The same sentence the layer's other door says, and the same sentence the
+    // error that means it says. One fact, one sentence.
+    expect(body.error.message).toBe('No session is known under "ses_missing"')
+  })
+
   it('改名', async () => {
     const provider = new FakeAgentProvider({ sessions: [makeSession()] })
     const { app } = createApp([provider])

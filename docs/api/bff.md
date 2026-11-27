@@ -587,3 +587,11 @@ in there too - expanded, but still keys - so it travels masked like the rest.
 A conversation that is not yours is answered exactly like one that does not
 exist: `404`, with the same words. A caller who may not have it should not be
 able to learn that it is there.
+
+The words name the conversation that is not there, and they are said in one
+place - the error that means it - so both doors this layer has say the same
+sentence about the same fact:
+
+```json
+{ "error": { "code": "not_found", "message": "No session is known under \"ses_abc\"" } }
+```

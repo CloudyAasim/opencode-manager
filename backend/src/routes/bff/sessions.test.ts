@@ -177,3 +177,46 @@ describe('给前端的那一层', () => {
     expect(body.sessions).toEqual([])
   })
 })
+
+describe('没有会话的时候', () => {
+  it('说的是那一次会话的名字', async () => {
+    const { app } = createApp([new FakeAgentProvider({ sessions: [] })])
+
+    const res = await app.request('/api/bff/sessions/ses_missing?directories=/work')
+
+    expect(res.status).toBe(404)
+    const body = (await res.json()) as { error: { code: string; message: string } }
+    expect(body.error.code).toBe('not_found')
+    // The sentence names the conversation, and it is the sentence the error
+    // that means it says - not one of fifteen copies of it.
+    expect(body.error.message).toBe('No session is known under "ses_missing"')
+  })
+
+  it('别人的会话和没有的会话，说的是同一句话', async () => {
+    // A caller that may not have a conversation should not be able to learn
+    // that it is there. So the two answers are the same shape - and, because
+    // one fact has one sentence, they are the same words too.
+    const provider = new FakeAgentProvider({
+      sessions: [makeSession({ id: 'ses_theirs', directory: '/somebody/else' })],
+    })
+    const { app } = createApp([provider], asSomebodyElse)
+    const own = path.join(workspace, 'users', 'user-2', 'workspace')
+
+    const theirs = await app.request(
+      `/api/bff/sessions/ses_theirs?directories=${encodeURIComponent(own)}`,
+    )
+    const missing = await app.request(
+      `/api/bff/sessions/ses_gone?directories=${encodeURIComponent(own)}`,
+    )
+
+    expect(theirs.status).toBe(404)
+    expect(missing.status).toBe(404)
+    const theirsBody = (await theirs.json()) as { error: { code: string; message: string } }
+    const missingBody = (await missing.json()) as { error: { code: string; message: string } }
+    expect(theirsBody.error.code).toBe('not_found')
+    expect(theirsBody.error.code).toBe(missingBody.error.code)
+    expect(theirsBody.error.message).toBe(
+      missingBody.error.message.replace('ses_gone', 'ses_theirs'),
+    )
+  })
+})
