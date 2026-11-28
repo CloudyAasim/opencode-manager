@@ -59,6 +59,19 @@ seventy-five, and it still gets seventy-five.
 | `GET` | `/api/bff/working-modes` | The ways of working a conversation can be had in | `BffWorkingModeListResponse` |
 | `GET` | `/api/bff/defaults` | What the agent does by default | `BffAgentDefaultsResponse` |
 | `GET` | `/api/bff/providers` | The models that may be picked | `BffProviderListResponse` |
+| `GET` | `/api/bff/files` | A file, or the listing of a folder | `BffFileResponse` |
+| `GET` | `/api/bff/files/range` | Part of a file, by line | `BffFileRangeResponse` |
+| `GET` | `/api/bff/files/ignored-paths` | The paths a folder's archive leaves out | `BffIgnoredPathsResponse` |
+| `GET` | `/api/bff/files/browse` | The folders a person may open | `BffBrowseResponse` |
+| `GET` | `/api/bff/files/raw` | The file as it is on disk | bytes |
+| `GET` | `/api/bff/files/download` | The file as a download | bytes |
+| `GET` | `/api/bff/files/download-zip` | A folder as an archive | bytes |
+| `POST` | `/api/bff/files` | Putting a file into a folder | `BffFileUploadResponse` |
+| `PUT` | `/api/bff/files` | Writing a file | `BffFileWriteResponse` |
+| `DELETE` | `/api/bff/files` | Taking a file away | `BffFileDeleteResponse` |
+| `PATCH` | `/api/bff/files` | Changing lines of a file | `BffFilePatchResponse` |
+| `POST` | `/api/bff/files/rename` | Moving a file | `BffFileMoveResponse` |
+| `POST` | `/api/bff/files/copy` | Copying a file | `BffFileMoveResponse` |
 | `GET` | `/api/bff/files/search` | The files that match a word | `BffFileSearchResponse` |
 | `GET` | `/api/bff/mcp` | The tool servers the agent knows | `BffMcpServerListResponse` |
 | `POST` | `/api/bff/mcp` | Adding a tool server | `AcceptedResponse` |
@@ -275,6 +288,43 @@ The catalogue belongs to the agent rather than to a working directory, so the
 directory is named only so that the layer can say whose agent it is. The
 client asks this layer once, and every place that draws a picker reads the
 same answer.
+
+### The files
+
+The client used to ask the manager for files itself, at `/api/files` and
+`/api/filesystem/browse`, and those doors answered in the manager's own shape:
+a flat `{"error": "..."}` on the way out. So the browser knew two ways of
+hearing "no" about the same kind of thing, and the sentences it heard for a
+file that was not there were the manager's - five ways to say one thing.
+
+Now the family is here, in one place, answering in one shape. The JSON answers
+come back wrapped in the name of what they are, and the downloads are bytes -
+a byte is a byte, and a download that came wrapped in a JSON envelope would
+have to be unwrapped before it could be saved.
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /api/bff/files?path=<path>` | `{ "file": FileInfo }` - the file, or the listing of a folder |
+| `GET /api/bff/files/range?path=<path>&startLine=<n>&endLine=<n>` | `{ "chunk": ChunkedFileInfo }` |
+| `GET /api/bff/files/ignored-paths?path=<path>` | `{ "ignoredPaths": ["..."] }` |
+| `GET /api/bff/files/browse?path=<path>` | `{ "browse": BrowseDirectoryResponse }` |
+| `GET /api/bff/files/raw?path=<path>` | the bytes of the file |
+| `GET /api/bff/files/download?path=<path>` | the bytes, as a download |
+| `GET /api/bff/files/download-zip?path=<path>` | the bytes of an archive of the folder |
+| `POST /api/bff/files?path=<path>` | `{ "file": { "name", "path", "size" } }` - a file put there |
+| `PUT /api/bff/files?path=<path>` | `{ "file": FileInfo }` - a file written |
+| `DELETE /api/bff/files?path=<path>` | `{ "deleted": true }` |
+| `PATCH /api/bff/files?path=<path>` | `{ "patched": { "success", "totalLines" } }` |
+| `POST /api/bff/files/rename?path=<path>` | `{ "file": FileInfo }` - the file it became |
+| `POST /api/bff/files/copy?path=<path>` | `{ "file": FileInfo }` - the file it became |
+
+Moving and copying have a door of their own rather than one door with a word
+in the body that says which one it is: the answers are different shapes, and a
+door that answers in more than one shape is a door the client has to learn
+twice.
+
+The path is the client's to name, and it is checked against the caller's own
+roots - the same check the manager's doors did, in the same place.
 
 ### The files that match a word
 
@@ -583,6 +633,10 @@ in there too - expanded, but still keys - so it travels masked like the rest.
   conversation, so the conversation decides whose request it is.
 - **A configuration that is not yours to change.** The configuration is the
   whole host's, so only the administrator may read it or write it.
+- **A path that is not yours.** A file is a path, and a path outside the
+  caller's own roots is refused rather than read.
+- **A file that is not there.** Said once, by the error that means it, and it
+  names the path that was asked for.
 
 A conversation that is not yours is answered exactly like one that does not
 exist: `404`, with the same words. A caller who may not have it should not be
@@ -594,4 +648,10 @@ sentence about the same fact:
 
 ```json
 { "error": { "code": "not_found", "message": "No session is known under \"ses_abc\"" } }
+```
+
+The file family is said the same way, and by the same kind of error:
+
+```json
+{ "error": { "code": "not_found", "message": "No file is known under \"repo/notes.md\"" } }
 ```

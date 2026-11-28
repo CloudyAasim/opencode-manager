@@ -24,10 +24,10 @@ import type { AssistantWorkspaceEntry } from '@opencode-manager/shared/types'
 /**
  * The assistant's directory is a sibling of the projects directory rather than
  * a child of the file browser's root, so the app had no way to show what was in
- * it or let the user change it. Read, write and delete all go through
- * `/api/files` rather than new routes, because that endpoint already applies the
- * caller's allowed roots - a second set of file endpoints would be the place
- * someone forgets the containment check.
+ * it or let the user change it. Read, write and delete all go through the
+ * layer's file doors rather than new ones, because those doors already apply
+ * the caller's allowed roots - a second set of file endpoints would be the
+ * place someone forgets the containment check.
  *
  * Showing a directory without any way to change it is half a feature, so files
  * open in an editor, and there is a reset because "I edited the file that keeps

@@ -1125,11 +1125,13 @@ describe('FileBrowserSheet header path', () => {
   function listing(children: Array<{ name: string; path: string; isDirectory: boolean }>) {
     return new Response(
       JSON.stringify({
-        name: '',
-        path: '',
-        isDirectory: true,
-        workspaceRoot: '/workspace/users/aasim/workspace',
-        children,
+        file: {
+          name: '',
+          path: '',
+          isDirectory: true,
+          workspaceRoot: '/workspace/users/aasim/workspace',
+          children,
+        },
       }),
       { status: 200, headers: { 'content-type': 'application/json' } },
     )

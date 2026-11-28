@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { ChunkedFileInfoSchema, FileInfoSchema } from '../schemas/files'
+import { BrowseDirectoryResponseSchema } from '../schemas/filesystem'
 import {
   AgentConfigurationSchema,
   AgentDefaultsSchema,
@@ -121,6 +123,109 @@ export const BffFileSearchResponseSchema = z.object({
   files: z.array(z.string()),
 })
 export type BffFileSearchResponse = z.infer<typeof BffFileSearchResponseSchema>
+
+/**
+ * A file, or the listing of a folder.
+ *
+ * The client asked for one path and gets one thing back: the file it named,
+ * or what is inside it if it is a folder. Which of the two it is, the answer
+ * says - `isDirectory` - so the client does not have to guess by looking at
+ * whether there are children.
+ */
+export const BffFileResponseSchema = z.object({
+  file: FileInfoSchema,
+})
+export type BffFileResponse = z.infer<typeof BffFileResponseSchema>
+
+/**
+ * A part of a file.
+ *
+ * The whole of a large file is a thing the client does not need at once, so
+ * the file is asked for in lines: this is the part it asked for, and
+ * `hasMore` says whether there is another part after it.
+ */
+export const BffFileRangeResponseSchema = z.object({
+  chunk: ChunkedFileInfoSchema,
+})
+export type BffFileRangeResponse = z.infer<typeof BffFileRangeResponseSchema>
+
+/**
+ * A folder, and what is in it.
+ *
+ * The picker asks for the folders a person may open, and it gets the folder
+ * under the name of what it is.
+ */
+export const BffBrowseResponseSchema = z.object({
+  browse: BrowseDirectoryResponseSchema,
+})
+export type BffBrowseResponse = z.infer<typeof BffBrowseResponseSchema>
+
+/**
+ * The paths a folder's archive leaves out.
+ *
+ * The client asks before it makes an archive, because a person who is told
+ * what will be left out can say no.
+ */
+export const BffIgnoredPathsResponseSchema = z.object({
+  ignoredPaths: z.array(z.string()),
+})
+export type BffIgnoredPathsResponse = z.infer<typeof BffIgnoredPathsResponseSchema>
+
+/**
+ * A file that has been put there.
+ */
+export const BffFileUploadResponseSchema = z.object({
+  file: z.object({
+    name: z.string(),
+    path: z.string(),
+    size: z.number(),
+  }),
+})
+export type BffFileUploadResponse = z.infer<typeof BffFileUploadResponseSchema>
+
+/**
+ * A file that has been written.
+ */
+export const BffFileWriteResponseSchema = z.object({
+  file: FileInfoSchema,
+})
+export type BffFileWriteResponse = z.infer<typeof BffFileWriteResponseSchema>
+
+/**
+ * A file that is no longer there.
+ *
+ * It says so plainly: the file is gone, and the client can stop asking about
+ * it. The file that was there is not named, because the client named it when
+ * it asked for it to be removed.
+ */
+export const BffFileDeleteResponseSchema = z.object({
+  deleted: z.literal(true),
+})
+export type BffFileDeleteResponse = z.infer<typeof BffFileDeleteResponseSchema>
+
+/**
+ * Lines that have been changed.
+ *
+ * `totalLines` is the file's new length, so a client that is holding an
+ * older number of lines knows it is holding an old answer.
+ */
+export const BffFilePatchResponseSchema = z.object({
+  patched: z.object({
+    success: z.boolean(),
+    totalLines: z.number(),
+  }),
+})
+export type BffFilePatchResponse = z.infer<typeof BffFilePatchResponseSchema>
+
+/**
+ * A file that has been moved, or copied.
+ *
+ * The file it became is named, so the client can go and look at that one.
+ */
+export const BffFileMoveResponseSchema = z.object({
+  file: FileInfoSchema,
+})
+export type BffFileMoveResponse = z.infer<typeof BffFileMoveResponseSchema>
 
 /**
  * The tool servers the agent knows.

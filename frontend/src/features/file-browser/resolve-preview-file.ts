@@ -1,12 +1,10 @@
-import { getFileApiUrl } from '@/api/files'
+import { fetchFileInfo } from '@/api/files'
 import type { FileInfo } from '@/types/files'
 
 export async function resolvePreviewFile(file: FileInfo): Promise<FileInfo> {
   if (file.isDirectory || file.mimeType !== undefined) return file
   try {
-    const response = await fetch(getFileApiUrl(file.path))
-    if (!response.ok) return file
-    return (await response.json()) as FileInfo
+    return await fetchFileInfo(file.path)
   } catch {
     return file
   }

@@ -15,8 +15,6 @@ import { createSettingsRoutes } from './routes/settings'
 import { createHealthRoutes } from './routes/health'
 import { createTTSRoutes, cleanupExpiredCache } from './routes/tts';
 import { createSTTRoutes } from './routes/stt'
-import { createFileRoutes } from './routes/files'
-import { createFilesystemRoutes } from './routes/filesystem'
 import { createScheduleRoutes } from './routes/schedules'
 
 async function readAppVersion(): Promise<string> {
@@ -506,8 +504,6 @@ protectedApi.route('/admin/users', createAdminUserRoutes(userAdminService, {
 protectedApi.route('/admin/audit', createAuditRoutes(db))
 protectedApi.route('/terminal', createTerminalRoutes(terminalManager))
 protectedApi.route('/settings', createSettingsRoutes(db, gitAuthService, openCodeClient, openCodeSupervisor))
-  protectedApi.route('/files', createFileRoutes())
-  protectedApi.route('/filesystem', createFilesystemRoutes())
 protectedApi.route('/providers', createProvidersRoutes(openCodeClient, openCodeSupervisor))
 protectedApi.route('/tts', createTTSRoutes(db))
 protectedApi.route('/stt', createSTTRoutes(db))

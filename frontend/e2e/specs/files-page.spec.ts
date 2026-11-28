@@ -42,11 +42,11 @@ async function signIn(page: Page) {
 }
 
 function mockListing(page: Page, payload: unknown) {
-  return page.route(/.*\/api\/files(\?.*)?$/, (route: Route) =>
+  return page.route(/.*\/api\/bff\/files(\?.*)?$/, (route: Route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ file: payload }),
     }),
   )
 }
@@ -125,11 +125,11 @@ test.describe('files page on a phone', () => {
     await signIn(page)
     await installApiMocks(page, { repos: [REPO] })
     await mockListing(page, directory(MANY_FILES.slice(0, 5)))
-    await page.route(/.*\/api\/files\?path=file-000\.ts/, (route) =>
+    await page.route(/.*\/api\/bff\/files\?path=file-000\.ts/, (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
+        body: JSON.stringify({ file: {
           name: 'file-000.ts',
           path: 'file-000.ts',
           isDirectory: false,
@@ -137,7 +137,7 @@ test.describe('files page on a phone', () => {
           mimeType: 'text/plain',
           lastModified: new Date(0).toISOString(),
           content: btoa('const answer = 42\n'),
-        }),
+        } }),
       }),
     )
 
@@ -234,12 +234,12 @@ test.describe('file tree expansion', () => {
       ],
     }
 
-    await page.route(/.*\/api\/files(\?.*)?$/, (route) => {
+    await page.route(/.*\/api\/bff\/files(\?.*)?$/, (route) => {
       const requested = new URL(route.request().url()).searchParams.get('path') ?? ''
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(requested === 'config' ? configListing : rootListing),
+        body: JSON.stringify({ file: requested === 'config' ? configListing : rootListing }),
       })
     })
 
@@ -267,7 +267,7 @@ test.describe('preview width containment', () => {
   async function openPreviewWith(page: import('@playwright/test').Page, content: string) {
     await signIn(page)
     await installApiMocks(page, { repos: [REPO] })
-    await page.route(/.*\/api\/files(\/ignored-paths)?(\?.*)?$/, (route) => {
+    await page.route(/.*\/api\/bff\/files(\/ignored-paths)?(\?.*)?$/, (route) => {
       const url = new URL(route.request().url())
       if (url.pathname.endsWith('/ignored-paths')) {
         return route.fulfill({
@@ -281,7 +281,7 @@ test.describe('preview width containment', () => {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({
+          body: JSON.stringify({ file: {
             name: 'wide.ts',
             path: 'wide.ts',
             isDirectory: false,
@@ -289,13 +289,13 @@ test.describe('preview width containment', () => {
             mimeType: 'text/plain',
             lastModified: new Date(0).toISOString(),
             content: btoa(content),
-          }),
+          } }),
         })
       }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
+        body: JSON.stringify({ file: {
           name: 'root',
           path: '',
           isDirectory: true,
@@ -304,7 +304,7 @@ test.describe('preview width containment', () => {
           children: [
             { name: 'wide.ts', path: 'wide.ts', isDirectory: false, size: content.length, lastModified: new Date(0).toISOString() },
           ],
-        }),
+        } }),
       })
     })
     await page.goto('/files')
@@ -352,7 +352,7 @@ test.describe('preview scrolling', () => {
   async function openTallFile(page: import('@playwright/test').Page) {
     await signIn(page)
     await installApiMocks(page, { repos: [REPO] })
-    await page.route(/.*\/api\/files(\/ignored-paths)?(\?.*)?$/, (route) => {
+    await page.route(/.*\/api\/bff\/files(\/ignored-paths)?(\?.*)?$/, (route) => {
       const url = new URL(route.request().url())
       if (url.pathname.endsWith('/ignored-paths')) {
         return route.fulfill({
@@ -366,7 +366,7 @@ test.describe('preview scrolling', () => {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({
+          body: JSON.stringify({ file: {
             name: 'tall.txt',
             path: 'tall.txt',
             isDirectory: false,
@@ -374,13 +374,13 @@ test.describe('preview scrolling', () => {
             mimeType: 'text/plain',
             lastModified: new Date(0).toISOString(),
             content: btoa(TALL_CONTENT),
-          }),
+          } }),
         })
       }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
+        body: JSON.stringify({ file: {
           name: 'root',
           path: '',
           isDirectory: true,
@@ -389,7 +389,7 @@ test.describe('preview scrolling', () => {
           children: [
             { name: 'tall.txt', path: 'tall.txt', isDirectory: false, size: TALL_CONTENT.length, lastModified: new Date(0).toISOString() },
           ],
-        }),
+        } }),
       })
     })
     await page.goto('/files')

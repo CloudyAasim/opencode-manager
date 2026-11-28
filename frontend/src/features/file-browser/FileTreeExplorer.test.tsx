@@ -3,10 +3,6 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { FileTreeExplorer } from './FileTreeExplorer'
 import type { FileInfo } from '@/types/files'
 
-vi.mock('@/api/files', () => ({
-  getFileApiUrl: (path: string) => `/api/files?path=${encodeURIComponent(path)}`,
-}))
-
 const node = (partial: Partial<FileInfo> & Pick<FileInfo, 'name' | 'path' | 'isDirectory'>): FileInfo => ({
   size: 0,
   lastModified: new Date(0),
@@ -42,7 +38,7 @@ beforeEach(() => {
   fetchMock.mockImplementation(async (url: string) => {
     const path = new URL(url, 'http://localhost').searchParams.get('path') ?? ''
     const entry = tree[path]
-    return entry ? jsonResponse(entry) : jsonResponse({ error: 'not found' }, false)
+    return entry ? jsonResponse({ file: entry }) : jsonResponse({ error: { code: 'not_found', message: 'not found' } }, false)
   })
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -65,13 +61,13 @@ describe('FileTreeExplorer', () => {
     render(<FileTreeExplorer rootPath="" onSelectFile={vi.fn()} />)
     await screen.findByText('src')
 
-    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('path=src'))
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('path=src'), expect.anything())
     expect(screen.queryByText('index.ts')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByText('src').closest('button')!)
 
     expect(await screen.findByText('index.ts')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('path=src'))
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('path=src'), expect.anything())
     expect(screen.getByText(/│\s*└─/)).toBeInTheDocument()
   })
 
@@ -129,7 +125,7 @@ describe('FileTreeExplorer path display', () => {
     fetchMock.mockImplementation(async (url: string) => {
       const path = new URL(url, 'http://localhost').searchParams.get('path') ?? ''
       const entry = absoluteTree[path]
-      return entry ? jsonResponse(entry) : jsonResponse({ error: 'not found' }, false)
+      return entry ? jsonResponse({ file: entry }) : jsonResponse({ error: { code: 'not_found', message: 'not found' } }, false)
     })
   }
 
@@ -176,7 +172,10 @@ describe('FileTreeExplorer path display', () => {
 
     // Display only. If this ever stops holding, the shortening has started
     // changing what the server is asked for.
-    expect(fetchMock).toHaveBeenCalledWith(`/api/files?path=${encodeURIComponent(REPO_ROOT)}`)
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining(`path=${encodeURIComponent(REPO_ROOT)}`),
+      expect.anything(),
+    )
   })
 
   it('selects the file with its real path', async () => {
@@ -196,12 +195,14 @@ describe('FileTreeExplorer path display', () => {
     // The root itself is the header, so a node has to be waited for here.
     fetchMock.mockImplementation(async () =>
       jsonResponse(
-        node({
-          name: 'thing',
-          path: '/opt/custom/thing',
-          isDirectory: true,
-          children: [node({ name: 'notes.txt', path: '/opt/custom/thing/notes.txt', isDirectory: false })],
-        }),
+        {
+          file: node({
+            name: 'thing',
+            path: '/opt/custom/thing',
+            isDirectory: true,
+            children: [node({ name: 'notes.txt', path: '/opt/custom/thing/notes.txt', isDirectory: false })],
+          }),
+        },
       ),
     )
     render(<FileTreeExplorer rootPath="/opt/custom/thing" onSelectFile={vi.fn()} />)

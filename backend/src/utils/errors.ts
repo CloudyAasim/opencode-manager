@@ -34,6 +34,25 @@ export class NotFoundError extends ServiceError {
   }
 }
 
+/**
+ * The one sentence that says a file is not there.
+ *
+ * It used to be said six times in five ways - "File does not exist" three
+ * times over, "Path does not exist", "File or directory not found", and a
+ * sentence that said "not found or cannot be read", which is two facts in one
+ * sentence and so answers the wrong half of the question half the time.
+ *
+ * So the sentence lives here, once, and it names the file: a person who is
+ * told which path is missing can go and look at that path, and a client that
+ * is told the same does not have to read English to know what went missing.
+ */
+export class FileNotFoundError extends NotFoundError {
+  constructor(path: string) {
+    super(`No file is known under "${path}"`)
+    this.name = 'FileNotFoundError'
+  }
+}
+
 export class ConflictError extends ServiceError {
   readonly statusCode = 409
   constructor(message: string) {

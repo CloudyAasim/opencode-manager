@@ -9,7 +9,7 @@ vi.mock('@/api/files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/files')>()
   return {
     ...actual,
-    getFileApiUrl: (path: string) => `/api/files?path=${encodeURIComponent(path)}`,
+    getFileApiUrl: (path: string) => `/api/bff/files?path=${encodeURIComponent(path)}`,
   }
 })
 

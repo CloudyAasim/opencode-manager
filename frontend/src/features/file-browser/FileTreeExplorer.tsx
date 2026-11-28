@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, memo } from 'react'
 import { ChevronDown, ChevronRight, File, Folder, FolderOpen, RefreshCw, AlertCircle } from 'lucide-react'
 import { PanelMessage } from '@/components/ui/panel-message'
 import { PanelLoading } from '@/components/ui/panel-loading'
-import { getFileApiUrl } from '@/api/files'
+import { fetchFileInfo } from '@/api/files'
 import type { FileInfo } from '@/types/files'
 import { cn } from '@/lib/utils'
 import { toDisplayPath } from '@/lib/display-path'
@@ -16,10 +16,8 @@ function sortEntries(a: FileInfo, b: FileInfo) {
 }
 
 async function fetchChildren(path: string): Promise<FileInfo[]> {
-  const response = await fetch(getFileApiUrl(path))
-  if (!response.ok) throw new Error(String(response.status))
-  const data = (await response.json()) as FileInfo
-  return (data.children ?? []).slice().sort(sortEntries)
+  const file = await fetchFileInfo(path)
+  return (file.children ?? []).slice().sort(sortEntries)
 }
 
 interface TreeNodeProps {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { useMobile } from '@/hooks/useMobile'
-import { getFileApiUrl, useFile } from '@/api/files'
+import { copyFile, createFileOrFolder, deleteFileOrFolder, getFileApiUrl, renameFile, uploadFileTo, useFile } from '@/api/files'
 import type { FileInfo, UploadItem, UploadProgress } from '@/types/files'
 
 export interface FileBrowserControllerOptions {
@@ -110,7 +110,8 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
         if (!response.ok) {
           throw new Error(t('repo.fileBrowser.errors.loadFiles', { status: response.statusText }))
         }
-        const data = await response.json()
+        const body = await response.json() as { file: FileInfo }
+        const data = body.file
         setFiles(data)
         setCurrentPath(path)
         loadedChildrenRef.current = new Set()
@@ -182,7 +183,8 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
       try {
         const response = await fetch(getFileApiUrl(path))
         if (!response.ok) return
-        const listing = (await response.json()) as FileInfo
+        const body = await response.json() as { file: FileInfo }
+        const listing = body.file
         if (!listing.isDirectory) return
         setFiles((current) =>
           current
@@ -216,7 +218,8 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
         if (!response.ok) {
           throw new Error(t('repo.fileBrowser.errors.loadFile', { status: response.statusText }))
         }
-        const fullFileData: FileInfo = await response.json()
+        const body = await response.json() as { file: FileInfo }
+        const fullFileData: FileInfo = body.file
         setSelectedFile(fullFileData)
         onFileSelect?.(fullFileData)
         if (isMobile) {
@@ -237,12 +240,7 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
     async (name: string, type: 'file' | 'folder') => {
       try {
         const target = [currentPath, name].filter(Boolean).join('/')
-        const response = await fetch(getFileApiUrl(target), {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type, content: type === 'file' ? '' : undefined }),
-        })
-        if (!response.ok) throw new Error(t('repo.fileBrowser.errors.create', { status: response.statusText }))
+        await createFileOrFolder(target, type)
         await loadFiles(currentPath)
       } catch (err) {
         setError(err instanceof Error ? err.message : t('repo.fileBrowser.errors.createGeneric'))
@@ -254,8 +252,7 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
   const remove = useCallback(
     async (path: string) => {
       try {
-        const response = await fetch(getFileApiUrl(path), { method: 'DELETE' })
-        if (!response.ok) throw new Error(t('repo.fileBrowser.errors.delete', { status: response.statusText }))
+        await deleteFileOrFolder(path)
         await loadFiles(currentPath)
         setSelectedFile(null)
       } catch (err) {
@@ -268,12 +265,7 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
   const rename = useCallback(
     async (oldPath: string, newPath: string) => {
       try {
-        const response = await fetch(getFileApiUrl(oldPath), {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ newPath }),
-        })
-        if (!response.ok) throw new Error(t('repo.fileBrowser.errors.rename', { status: response.statusText }))
+        await renameFile(oldPath, newPath)
         await loadFiles(currentPath)
       } catch (err) {
         setError(err instanceof Error ? err.message : t('repo.fileBrowser.errors.renameGeneric'))
@@ -285,15 +277,7 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
   const copy = useCallback(
     async (sourcePath: string, newPath: string) => {
       try {
-        const response = await fetch(getFileApiUrl(sourcePath), {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ newPath, operation: 'copy' }),
-        })
-        if (!response.ok) {
-          const body = await response.json().catch(() => null)
-          throw new Error(body?.error ?? t('repo.fileBrowser.errors.copy', { status: response.statusText }))
-        }
+        await copyFile(sourcePath, newPath)
         await loadFiles(currentPath)
       } catch (err) {
         setError(err instanceof Error ? err.message : t('repo.fileBrowser.errors.copyGeneric'))
@@ -304,18 +288,8 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
 
   const uploadSingleFile = useCallback(
     async (item: UploadItem): Promise<string | null> => {
-      const formData = new FormData()
-      formData.append('file', item.file)
-      formData.append('relativePath', item.relativePath)
       try {
-        const response = await fetch(getFileApiUrl(currentPath), {
-          method: 'POST',
-          body: formData,
-        })
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}))
-          return errorData.error || t('repo.fileBrowser.errors.upload', { status: response.statusText })
-        }
+        await uploadFileTo(currentPath, item.file, item.relativePath)
         return null
       } catch (err) {
         return err instanceof Error ? err.message : t('repo.fileBrowser.errors.uploadGeneric')

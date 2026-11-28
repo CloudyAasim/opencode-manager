@@ -9,6 +9,8 @@
     ".": "./src/index.ts",
     "./schemas": "./src/schemas/index.ts",
     "./schemas/agent-oauth": "./src/schemas/agent-oauth.ts",
+    "./schemas/files": "./src/schemas/files.ts",
+    "./schemas/filesystem": "./src/schemas/filesystem.ts",
     "./types": "./src/types/index.ts",
     "./types/errors": "./src/types/errors.ts",
     "./config": "./src/config/index.ts",

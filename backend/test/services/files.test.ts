@@ -12,6 +12,7 @@ import {
   renameOrMoveFile,
   uploadFile,
 } from '../../src/services/files'
+import { FileNotFoundError, ForbiddenError, ValidationError } from '../../src/utils/errors'
 
 const reposPath = getReposPath()
 
@@ -46,6 +47,30 @@ afterEach(async () => {
   await rm(tempRoot, { recursive: true, force: true })
 })
 
+/**
+ * The error the service refused with.
+ *
+ * The service used to refuse with a plain object - a message and a status
+ * code, and nothing else - and the file family said "it is not there" five
+ * ways. Now it refuses with the errors that live in one place, so this holds
+ * onto all three things a refusal is: which error it was, what it said, and
+ * what it answered with.
+ */
+async function expectRefusal(
+  promise: Promise<unknown>,
+  kind: new (message: string) => Error & { statusCode: number },
+  message: string,
+  statusCode: number,
+) {
+  const thrown = await promise.then(
+    () => null,
+    (error: unknown) => error,
+  )
+  expect(thrown).toBeInstanceOf(kind)
+  expect((thrown as Error).message).toBe(message)
+  expect((thrown as { statusCode: number }).statusCode).toBe(statusCode)
+}
+
 describe('files service', () => {
   describe('getRawFileContent', () => {
     it('returns the raw buffer for an existing file', async () => {
@@ -58,19 +83,23 @@ describe('files service', () => {
     })
 
     it('rejects with 404 when the file is missing', async () => {
-      await expect(getRawFileContent(`${relativeRoot}/missing.txt`)).rejects.toEqual({
-        message: 'File not found or cannot be read',
-        statusCode: 404,
-      })
+      await expectRefusal(
+        getRawFileContent(`${relativeRoot}/missing.txt`),
+        FileNotFoundError,
+        `No file is known under "${relativeRoot}/missing.txt"`,
+        404,
+      )
     })
 
     it('rejects with 404 when the path is a directory', async () => {
       await mkdir(resolveTempPath(`${relativeRoot}/dir`))
 
-      await expect(getRawFileContent(`${relativeRoot}/dir`)).rejects.toEqual({
-        message: 'File not found or cannot be read',
-        statusCode: 404,
-      })
+      await expectRefusal(
+        getRawFileContent(`${relativeRoot}/dir`),
+        ValidationError,
+        'Path is a directory',
+        400,
+      )
     })
   })
 
@@ -133,10 +162,12 @@ describe('files service', () => {
     })
 
     it('rejects with 404 when the path is missing', async () => {
-      await expect(getFile(`${relativeRoot}/missing.txt`)).rejects.toEqual({
-        message: 'File or directory not found',
-        statusCode: 404,
-      })
+      await expectRefusal(
+        getFile(`${relativeRoot}/missing.txt`),
+        FileNotFoundError,
+        `No file is known under "${relativeRoot}/missing.txt"`,
+        404,
+      )
     })
   })
 
@@ -192,10 +223,12 @@ describe('files service', () => {
     it('rejects a relative path that resolves elsewhere', async () => {
       const file = new File(['escape'], 'escape.txt', { type: 'text/plain' })
 
-      await expect(uploadFile(`${relativeRoot} `, file)).rejects.toEqual({
-        message: 'Invalid relative path',
-        statusCode: 400,
-      })
+      await expectRefusal(
+        uploadFile(`${relativeRoot} `, file),
+        ValidationError,
+        'Invalid relative path',
+        400,
+      )
     })
   })
 
@@ -234,10 +267,12 @@ describe('files service', () => {
 
       await deleteFileOrFolder(`${relativeRoot}/remove.txt`)
 
-      await expect(getFile(`${relativeRoot}/remove.txt`)).rejects.toEqual({
-        message: 'File or directory not found',
-        statusCode: 404,
-      })
+      await expectRefusal(
+        getFile(`${relativeRoot}/remove.txt`),
+        FileNotFoundError,
+        `No file is known under "${relativeRoot}/remove.txt"`,
+        404,
+      )
     })
 
     it('deletes a directory recursively', async () => {
@@ -245,10 +280,12 @@ describe('files service', () => {
 
       await deleteFileOrFolder(`${relativeRoot}/nested`)
 
-      await expect(getFile(`${relativeRoot}/nested`)).rejects.toEqual({
-        message: 'File or directory not found',
-        statusCode: 404,
-      })
+      await expectRefusal(
+        getFile(`${relativeRoot}/nested`),
+        FileNotFoundError,
+        `No file is known under "${relativeRoot}/nested"`,
+        404,
+      )
     })
   })
 
@@ -292,17 +329,21 @@ describe('files service', () => {
     })
 
     it('rejects with 404 when the file is missing', async () => {
-      await expect(getFileRange(`${relativeRoot}/missing.txt`, 0, 5)).rejects.toEqual({
-        message: 'File does not exist',
-        statusCode: 404,
-      })
+      await expectRefusal(
+        getFileRange(`${relativeRoot}/missing.txt`, 0, 5),
+        FileNotFoundError,
+        `No file is known under "${relativeRoot}/missing.txt"`,
+        404,
+      )
     })
 
     it('rejects with 400 when the path is a directory', async () => {
-      await expect(getFileRange(relativeRoot, 0, 5)).rejects.toEqual({
-        message: 'Path is a directory',
-        statusCode: 400,
-      })
+      await expectRefusal(
+        getFileRange(relativeRoot, 0, 5),
+        ValidationError,
+        'Path is a directory',
+        400,
+      )
     })
   })
 
@@ -374,46 +415,52 @@ describe('files service', () => {
     })
 
     it('rejects with 404 when the file is missing', async () => {
-      await expect(
+      await expectRefusal(
         applyFilePatches(`${relativeRoot}/missing.txt`, [
           { type: 'replace', startLine: 0, content: 'x' },
         ]),
-      ).rejects.toEqual({
-        message: 'File does not exist',
-        statusCode: 404,
-      })
+        FileNotFoundError,
+        `No file is known under "${relativeRoot}/missing.txt"`,
+        404,
+      )
     })
   })
 
   describe('path traversal protection', () => {
     it('rejects traversal in getFile', async () => {
-      await expect(getFile('../../etc/passwd')).rejects.toEqual({
-        message: 'Path traversal detected',
-        statusCode: 403,
-      })
+      await expectRefusal(
+        getFile('../../etc/passwd'),
+        ForbiddenError,
+        'Path traversal detected',
+        403,
+      )
     })
 
     it('rejects traversal in getRawFileContent', async () => {
-      await expect(getRawFileContent('../../etc/passwd')).rejects.toEqual({
-        message: 'Path traversal detected',
-        statusCode: 403,
-      })
+      await expectRefusal(
+        getRawFileContent('../../etc/passwd'),
+        ForbiddenError,
+        'Path traversal detected',
+        403,
+      )
     })
 
     it('rejects traversal in createFileOrFolder', async () => {
-      await expect(createFileOrFolder('../../escape', { type: 'folder' })).rejects.toEqual({
-        message: 'Path traversal detected',
-        statusCode: 403,
-      })
+      await expectRefusal(
+        createFileOrFolder('../../escape', { type: 'folder' }),
+        ForbiddenError,
+        'Path traversal detected',
+        403,
+      )
     })
 
     it('rejects traversal in applyFilePatches', async () => {
-      await expect(
+      await expectRefusal(
         applyFilePatches('../../escape.txt', [{ type: 'replace', startLine: 0, content: 'x' }]),
-      ).rejects.toEqual({
-        message: 'Path traversal detected',
-        statusCode: 403,
-      })
+        ForbiddenError,
+        'Path traversal detected',
+        403,
+      )
     })
   })
 })

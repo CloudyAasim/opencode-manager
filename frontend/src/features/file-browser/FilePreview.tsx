@@ -4,7 +4,7 @@ import { Download, X, Edit3, Save, X as XIcon, WrapText, Eye, Code, FileText } f
 import { PanelMessage } from '@/components/ui/panel-message'
 import { PanelLoading } from '@/components/ui/panel-loading'
 import type { FileInfo } from '@/types/files'
-import { getFileApiUrl } from '@/api/files'
+import { getFileDownloadUrl, getRawFileUrl, saveFileContent as saveFileToDisk } from '@/api/files'
 import { saveFileFromUrl } from '@/lib/download'
 import { VirtualizedTextView, type VirtualizedTextViewHandle } from '@/components/ui/virtualized-text-view'
 import { MarkdownRenderer } from './MarkdownRenderer'
@@ -102,7 +102,7 @@ export const FilePreview = memo(function FilePreview({ file, hideHeader = false,
   }
 
   const handleDownload = () => {
-    void saveFileFromUrl(getFileApiUrl(file.path, { params: { download: true } }), file.name)
+    void saveFileFromUrl(getFileDownloadUrl(file.path), file.name)
   }
 
   const decodeBase64 = (base64: string): string => {
@@ -119,15 +119,7 @@ export const FilePreview = memo(function FilePreview({ file, hideHeader = false,
   }
 
   const saveFileContent = useCallback(async (content: string) => {
-    const response = await fetch(getFileApiUrl(file.path), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'file', content }),
-    })
-    
-    if (!response.ok) {
-      throw new Error(`Save failed: ${response.statusText}`)
-    }
+    await saveFileToDisk(file.path, content)
 
     const event = new CustomEvent('fileSaved', { detail: { path: file.path, content } })
     window.dispatchEvent(event)
@@ -220,8 +212,8 @@ export const FilePreview = memo(function FilePreview({ file, hideHeader = false,
     if (file.mimeType?.startsWith('image/')) {
       return (
         <div className="flex justify-center p-4">
-          <img 
-            src={getFileApiUrl(file.path, { params: { raw: true } })}
+          <img
+            src={getRawFileUrl(file.path)}
             alt={file.name}
             className="max-w-full h-auto object-contain rounded"
           />

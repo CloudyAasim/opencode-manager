@@ -2,10 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { resolvePreviewFile } from './resolve-preview-file'
 import type { FileInfo } from '@/types/files'
 
-vi.mock('@/api/files', () => ({
-  getFileApiUrl: (path: string) => `/api/files?path=${encodeURIComponent(path)}`,
-}))
-
 const listingNode: FileInfo = {
   name: 'AGENTS.md',
   path: '/workspace/users/a/assistant/AGENTS.md',
@@ -42,11 +38,14 @@ afterEach(() => {
 
 describe('resolvePreviewFile', () => {
   it('fetches the single file when the listing node has no mimeType', async () => {
-    fetchMock.mockResolvedValue(response(resolvedNode))
+    fetchMock.mockResolvedValue(response({ file: resolvedNode }))
 
     const result = await resolvePreviewFile(listingNode)
 
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(encodeURIComponent(listingNode.path)))
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining(encodeURIComponent(listingNode.path)),
+      expect.anything(),
+    )
     expect(result.mimeType).toBe('text/markdown')
     expect(result.content).toBe('IyBBc3Npc3RhbnQ')
   })
@@ -66,7 +65,7 @@ describe('resolvePreviewFile', () => {
   })
 
   it('falls back to the listing node when the fetch fails', async () => {
-    fetchMock.mockResolvedValue(response({ error: 'nope' }, false))
+    fetchMock.mockResolvedValue(response({ error: { code: 'not_found', message: 'nope' } }, false))
 
     const result = await resolvePreviewFile(listingNode)
 

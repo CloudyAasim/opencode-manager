@@ -38,11 +38,11 @@ function directory(children: Listing) {
 }
 
 function mockListing(page: Page, payload: unknown) {
-  return page.route(/.*\/api\/files(\?.*)?$/, (route) =>
+  return page.route(/.*\/api\/bff\/files(\?.*)?$/, (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ file: payload }),
     }),
   )
 }

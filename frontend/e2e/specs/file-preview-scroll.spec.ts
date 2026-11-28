@@ -66,13 +66,13 @@ const scrollTopOf = (scroller: Locator) => scroller.evaluate((node) => node.scro
 async function openLongPreview(page: Page): Promise<Locator> {
   await installApiMocks(page, { repos: [REPO] })
 
-  await page.route(/.*\/api\/files(\?.*)?$/, (route) => {
+  await page.route(/.*\/api\/bff\/files(\?.*)?$/, (route) => {
     const requested = new URL(route.request().url()).searchParams.get('path')
     if (requested === 'file-000.ts') {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
+        body: JSON.stringify({ file: {
           name: 'file-000.ts',
           path: 'file-000.ts',
           isDirectory: false,
@@ -80,13 +80,13 @@ async function openLongPreview(page: Page): Promise<Locator> {
           mimeType: 'text/plain',
           lastModified: new Date(0).toISOString(),
           content: btoa(BIG_TEXT),
-        }),
+        } }),
       })
     }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({
+      body: JSON.stringify({ file: {
         name: 'root',
         path: '',
         isDirectory: true,
@@ -101,7 +101,7 @@ async function openLongPreview(page: Page): Promise<Locator> {
             lastModified: new Date(0).toISOString(),
           },
         ],
-      }),
+      } }),
     })
   })
 

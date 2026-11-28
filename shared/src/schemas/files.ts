@@ -9,6 +9,7 @@ export const FileInfoSchema: z.ZodType<{
   content?: string
   children?: Array<any>
   lastModified: Date
+  workspaceRoot?: string
   totalLines?: number
 }> = z.object({
   name: z.string(),
@@ -19,6 +20,13 @@ export const FileInfoSchema: z.ZodType<{
   content: z.string().optional(),
   children: z.lazy(() => z.array(FileInfoSchema)).optional(),
   lastModified: z.date(),
+  /**
+   * The root the server browses from, when the answer is a folder.
+   *
+   * The client is told where it is standing so that it can show a path the way
+   * a person reads it, rather than the whole way down from the drive.
+   */
+  workspaceRoot: z.string().optional(),
   totalLines: z.number().optional(),
 })
 

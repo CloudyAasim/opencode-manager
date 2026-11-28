@@ -3,9 +3,16 @@ import { Hono } from 'hono'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { createFilesystemRoutes } from './filesystem'
-import { runWithAccessScope, type AccessScope } from '../auth/access-scope'
+import { createBffFileRoutes } from './files'
+import { runWithAccessScope, type AccessScope } from '../../auth/access-scope'
 
+/**
+ * The folder picker, at the door the client actually uses now.
+ *
+ * The containment checks are the point of this file: the picker's job is to
+ * show a person the folders they may open, and a picker that shows one
+ * folder too many is a door into somebody else's work.
+ */
 let tmpRoot: string
 let app: Hono
 
@@ -16,30 +23,30 @@ async function scopedRequest(pathname: string, scope: AccessScope): Promise<Resp
 beforeEach(async () => {
   tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ocm-fs-route-'))
   app = new Hono()
-  app.route('/filesystem', createFilesystemRoutes())
+  app.route('/api/bff/files', createBffFileRoutes(null as never, null as never))
 })
 
 afterEach(async () => {
   await fs.rm(tmpRoot, { recursive: true, force: true })
 })
 
-describe('GET /api/filesystem/browse', () => {
+describe('the layer, the folder picker', () => {
   it('returns the directory listing for the root', async () => {
     await fs.mkdir(path.join(tmpRoot, 'projects'))
 
-    const res = await scopedRequest('/filesystem/browse', { roots: [tmpRoot], browseRoot: tmpRoot, repoBase: tmpRoot })
+    const res = await scopedRequest('/api/bff/files/browse', { roots: [tmpRoot], browseRoot: tmpRoot, repoBase: tmpRoot })
     expect(res.status).toBe(200)
 
-    const body = await res.json() as { isRoot: boolean; entries: { name: string }[] }
-    expect(body.isRoot).toBe(true)
-    expect(body.entries.map((e) => e.name)).toEqual(['projects'])
+    const body = await res.json() as { browse: { isRoot: boolean; entries: { name: string }[] } }
+    expect(body.browse.isRoot).toBe(true)
+    expect(body.browse.entries.map((e) => e.name)).toEqual(['projects'])
   })
 
   it('returns 403 for a path outside the root', async () => {
     const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'ocm-fs-outside-'))
     try {
       const res = await scopedRequest(
-        `/filesystem/browse?path=${encodeURIComponent(outside)}`,
+        `/api/bff/files/browse?path=${encodeURIComponent(outside)}`,
         { roots: [tmpRoot], browseRoot: tmpRoot, repoBase: tmpRoot },
       )
       expect(res.status).toBe(403)
@@ -48,16 +55,21 @@ describe('GET /api/filesystem/browse', () => {
     }
   })
 
-  it('returns 404 for a missing directory', async () => {
+  it('returns 404 for a missing directory, and names it', async () => {
+    const missing = path.join(tmpRoot, 'missing')
     const res = await scopedRequest(
-      `/filesystem/browse?path=${encodeURIComponent(path.join(tmpRoot, 'missing'))}`,
+      `/api/bff/files/browse?path=${encodeURIComponent(missing)}`,
       { roots: [tmpRoot], browseRoot: tmpRoot, repoBase: tmpRoot },
     )
     expect(res.status).toBe(404)
+
+    const body = await res.json() as { error: { code: string; message: string } }
+    expect(body.error.code).toBe('not_found')
+    expect(body.error.message).toContain(missing)
   })
 
   it('returns 403 when the account has no browse root', async () => {
-    const res = await scopedRequest('/filesystem/browse', { roots: [], browseRoot: '', repoBase: tmpRoot })
+    const res = await scopedRequest('/api/bff/files/browse', { roots: [], browseRoot: '', repoBase: tmpRoot })
     expect(res.status).toBe(403)
   })
 
@@ -77,7 +89,7 @@ describe('GET /api/filesystem/browse', () => {
       await fs.symlink(outside, link, process.platform === 'win32' ? 'junction' : 'dir')
 
       const res = await scopedRequest(
-        `/filesystem/browse?path=${encodeURIComponent(link)}`,
+        `/api/bff/files/browse?path=${encodeURIComponent(link)}`,
         { roots: [tmpRoot], browseRoot: tmpRoot, repoBase: tmpRoot },
       )
 
@@ -96,7 +108,7 @@ describe('GET /api/filesystem/browse', () => {
     await fs.mkdir(sibling)
     try {
       const res = await scopedRequest(
-        `/filesystem/browse?path=${encodeURIComponent(sibling)}`,
+        `/api/bff/files/browse?path=${encodeURIComponent(sibling)}`,
         { roots: [tmpRoot], browseRoot: tmpRoot, repoBase: sibling },
       )
       expect(res.status).toBe(403)
@@ -110,12 +122,12 @@ describe('GET /api/filesystem/browse', () => {
     await fs.mkdir(nested, { recursive: true })
 
     const res = await scopedRequest(
-      `/filesystem/browse?path=${encodeURIComponent(nested)}`,
+      `/api/bff/files/browse?path=${encodeURIComponent(nested)}`,
       { roots: [tmpRoot], browseRoot: tmpRoot, repoBase: tmpRoot },
     )
     expect(res.status).toBe(200)
-    const body = await res.json() as { isRoot: boolean; parentPath: string | null }
-    expect(body.isRoot).toBe(false)
-    expect(body.parentPath).toBe(path.join(tmpRoot, 'a'))
+    const body = await res.json() as { browse: { isRoot: boolean; parentPath: string | null } }
+    expect(body.browse.isRoot).toBe(false)
+    expect(body.browse.parentPath).toBe(path.join(tmpRoot, 'a'))
   })
 })

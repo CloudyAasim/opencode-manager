@@ -1,11 +1,12 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { BrowseDirectoryResponse, DirectoryEntry } from '@opencode-manager/shared/types'
+import { FileNotFoundError, ForbiddenError, ValidationError } from '../utils/errors'
 
 function resolveRoot(configured: string): string {
   const trimmed = (configured ?? '').trim()
   if (!trimmed) {
-    throw { message: 'No workspace root is available for this account', statusCode: 403 }
+    throw new ForbiddenError('No workspace root is available for this account')
   }
   return path.resolve(trimmed)
 }
@@ -20,14 +21,14 @@ async function resolveWithinRoot(root: string, requestedPath?: string): Promise<
   } catch (err: unknown) {
     const code = (err as NodeJS.ErrnoException | undefined)?.code
     if (code === 'ENOENT' || code === 'ENOTDIR') {
-      throw { message: 'Directory not found', statusCode: 404 }
+      throw new FileNotFoundError(requestedPath ?? root)
     }
     throw err
   }
 
   const rel = path.relative(realRoot, realResolved)
   if (rel === '..' || rel.startsWith(`..${path.sep}`)) {
-    throw { message: 'Path is outside the allowed browse root', statusCode: 403 }
+    throw new ForbiddenError('Path is outside the allowed browse root')
   }
 
   return resolved
@@ -50,11 +51,11 @@ export async function browseDirectory(requestedPath: string | undefined, root: s
   try {
     stats = await fs.stat(targetPath)
   } catch {
-    throw { message: 'Directory not found', statusCode: 404 }
+    throw new FileNotFoundError(requestedPath ?? root)
   }
 
   if (!stats.isDirectory()) {
-    throw { message: 'Path is not a directory', statusCode: 400 }
+    throw new ValidationError('Path is not a directory')
   }
 
   const dirEntries = await fs.readdir(targetPath, { withFileTypes: true })

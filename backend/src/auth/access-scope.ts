@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import path from 'node:path'
+import { ForbiddenError } from '../utils/errors'
 
 export interface AccessScope {
   roots: string[]
@@ -54,6 +55,9 @@ export function assertWithinAccessScope(target: string): void {
   const scope = getAccessScope()
   if (!scope) return
   if (!isWithinRoots(target, scope.roots)) {
-    throw { message: 'Path is outside the allowed workspace', statusCode: 403 }
+    // The same sentence the file service says when a path is outside the
+    // caller's roots, said by the same kind of error: a path that is not the
+    // caller's is one fact, and it has one way of being said.
+    throw new ForbiddenError('Path is outside the allowed workspace')
   }
 }

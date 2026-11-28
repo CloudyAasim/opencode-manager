@@ -26,8 +26,8 @@ function directory(children: Array<{ name: string; isDirectory: boolean }>) {
 }
 
 function mockListing(page: Page, payload: unknown) {
-  return page.route(/.*\/api\/files(\?.*)?$/, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) }),
+  return page.route(/.*\/api\/bff\/files(\?.*)?$/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ file: payload }) }),
   )
 }
 
@@ -183,11 +183,11 @@ test.describe('a file opened from the listing', () => {
   test('can be closed without reaching for the system back button', async ({ page }) => {
     await installApiMocks(page, { repos: [REPO] })
     await mockListing(page, directory(MANY_FILES.slice(0, 5)))
-    await page.route(/.*\/api\/files\?path=file-000\.ts/, (route) =>
+    await page.route(/.*\/api\/bff\/files\?path=file-000\.ts/, (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
+        body: JSON.stringify({ file: {
           name: 'file-000.ts',
           path: 'file-000.ts',
           isDirectory: false,
@@ -195,7 +195,7 @@ test.describe('a file opened from the listing', () => {
           mimeType: 'text/plain',
           lastModified: new Date(0).toISOString(),
           content: btoa('const answer = 42\n'),
-        }),
+        } }),
       }),
     )
 

@@ -12,6 +12,13 @@ import {
   ResourceNotFoundError,
   SessionNotFoundError,
 } from '../../providers/contract'
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from '../../utils/errors'
 
 export function ok<T>(c: Context, schema: z.ZodType<T>, payload: unknown): Response {
   const parsed = schema.safeParse(payload)
@@ -73,6 +80,25 @@ export function failFromError(c: Context, error: unknown): Response {
       reason: error.reason,
       ...(error.detail ? { detail: error.detail } : {}),
     })
+  }
+  // The manager's own errors. A door that serves the manager's own facts - a
+  // file, a folder, a repository - has failures of its own, and they are said
+  // in the same envelope as everything else: a client has one way of hearing
+  // "no", whatever asked the question.
+  if (error instanceof NotFoundError) {
+    return fail(c, 404, 'not_found', error.message)
+  }
+  if (error instanceof ValidationError) {
+    return fail(c, 400, 'bad_request', error.message)
+  }
+  if (error instanceof ForbiddenError) {
+    return fail(c, 403, 'forbidden', error.message)
+  }
+  if (error instanceof UnauthorizedError) {
+    return fail(c, 401, 'unauthorized', error.message)
+  }
+  if (error instanceof ConflictError) {
+    return fail(c, 409, 'conflict', error.message)
   }
   logger.error('Unexpected failure while serving the v1 API', error)
   return fail(c, 500, 'internal_error', 'Something went wrong')

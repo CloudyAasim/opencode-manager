@@ -98,9 +98,9 @@ describe('Files page', () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.includes('path=a.txt')) {
-        return jsonResponse({ name: 'a.txt', path: 'a.txt', isDirectory: false, size: 1, lastModified: new Date(0) })
+        return jsonResponse({ file: { name: 'a.txt', path: 'a.txt', isDirectory: false, size: 1, lastModified: new Date(0) } })
       }
-      return jsonResponse(LISTING)
+      return jsonResponse({ file: LISTING })
     })
   })
 
@@ -176,7 +176,7 @@ describe('Files page', () => {
     // mapping had a relative path it could not resolve. Only a test that goes
     // through the page sees that.
     fetchMock.mockImplementation(async () =>
-      jsonResponse({ ...LISTING, workspaceRoot: '/workspace/users/aasim/workspace' }),
+      jsonResponse({ file: { ...LISTING, workspaceRoot: '/workspace/users/aasim/workspace' } }),
     )
     render(<Files />, { wrapper })
 

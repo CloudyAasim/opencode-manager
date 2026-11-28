@@ -1,5 +1,5 @@
 import fs from 'fs/promises'
-import { NotFoundError, ValidationError } from '../utils/errors'
+import { FileNotFoundError, ForbiddenError, ValidationError } from '../utils/errors'
 import path from 'path'
 import { createReadStream } from 'fs'
 import { createInterface } from 'readline'
@@ -49,7 +49,7 @@ export async function getRawFileContent(userPath: string): Promise<Buffer> {
   try {
     const exists = await fileExists(validatedPath)
     if (!exists) {
-      throw new NotFoundError('File does not exist')
+      throw new FileNotFoundError(userPath)
     }
     
     const stats = await getFileStats(validatedPath)
@@ -60,7 +60,12 @@ export async function getRawFileContent(userPath: string): Promise<Buffer> {
     return await fs.readFile(validatedPath)
   } catch (error) {
     logger.error(`Failed to read raw file content ${validatedPath}:`, error)
-    throw { message: 'File not found or cannot be read', statusCode: 404 }
+    // The error that means what went wrong is the one to keep. This used to
+    // replace every failure with a single sentence that said "not found or
+    // cannot be read" - which threw away the difference between a file that is
+    // not there and a file that cannot be read, and threw away the name of the
+    // file with it.
+    throw error
   }
 }
 
@@ -71,7 +76,7 @@ export async function getFile(userPath: string): Promise<FileInfo> {
   try {
     const exists = await fileExists(validatedPath)
     if (!exists) {
-      throw new NotFoundError('Path does not exist')
+      throw new FileNotFoundError(userPath)
     }
     
     const stats = await getFileStats(validatedPath)
@@ -135,7 +140,11 @@ export async function getFile(userPath: string): Promise<FileInfo> {
     }
   } catch (error) {
     logger.error(`Failed to access path ${validatedPath}:`, error)
-    throw { message: 'File or directory not found', statusCode: 404 }
+    // The error that means what went wrong is the one to keep: a file that is
+    // not there is not the same failure as a file that cannot be read, and
+    // neither of them is the same failure as the file's contents refusing to
+    // be read.
+    throw error
   }
 }
 
@@ -155,7 +164,7 @@ export async function uploadFile(userPath: string, file: File, relativePath?: st
   
   const finalValidatedPath = validatePath(path.join(userPath, targetRelativePath))
   if (finalValidatedPath !== fullPath) {
-    throw { message: 'Invalid relative path', statusCode: 400 }
+    throw new ValidationError('Invalid relative path')
   }
   
   const parentDir = path.dirname(fullPath)
@@ -276,14 +285,14 @@ function validatePath(userPath: string): string {
   const scope = getAccessScope()
   if (scope) {
     if (!isWithinRoots(resolved, scope.roots)) {
-      throw { message: 'Path is outside the allowed workspace', statusCode: 403 }
+      throw new ForbiddenError('Path is outside the allowed workspace')
     }
     return resolved
   }
 
   const basePath = path.resolve(WORKSPACE_BASE)
   if (resolved !== basePath && !resolved.startsWith(`${basePath}${path.sep}`)) {
-    throw { message: 'Path traversal detected', statusCode: 403 }
+    throw new ForbiddenError('Path traversal detected')
   }
   
   return resolved
@@ -345,12 +354,12 @@ export async function getFileRange(userPath: string, startLine: number, endLine:
   
   const exists = await fileExists(validatedPath)
   if (!exists) {
-    throw { message: 'File does not exist', statusCode: 404 }
+    throw new FileNotFoundError(userPath)
   }
   
   const stats = await getFileStats(validatedPath)
   if (stats.isDirectory) {
-    throw { message: 'Path is a directory', statusCode: 400 }
+    throw new ValidationError('Path is a directory')
   }
   
   const { lines, totalLines } = await readFileLinesAndCount(validatedPath, startLine, endLine)
@@ -378,7 +387,7 @@ export async function applyFilePatches(userPath: string, patches: PatchOperation
   
   const exists = await fileExists(validatedPath)
   if (!exists) {
-    throw { message: 'File does not exist', statusCode: 404 }
+    throw new FileNotFoundError(userPath)
   }
   
   const content = await fs.readFile(validatedPath, 'utf8')
