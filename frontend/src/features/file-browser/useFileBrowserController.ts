@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { useMobile } from '@/hooks/useMobile'
 import { copyFile, createFileOrFolder, deleteFileOrFolder, getFileApiUrl, renameFile, uploadFileTo, useFile } from '@/api/files'
+import { fetchWrapper } from '@/api/fetchWrapper'
 import type { FileInfo, UploadItem, UploadProgress } from '@/types/files'
 
 export interface FileBrowserControllerOptions {
@@ -99,18 +100,22 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
       setLoading(true)
       setError(null)
       try {
-        // A bare fetch with no deadline left the browser spinning for ever when
-        // the workspace path is refused: the server answers, but the listing
-        // that gates the screen never settles and `finally` never runs. Found by
-        // opening /files on the deployed site with no workspace and watching the
-        // spinner turn indefinitely.
-        const response = await fetch(getFileApiUrl(path), {
-          signal: AbortSignal.timeout(FILES_REQUEST_TIMEOUT_MS),
+        // The client asks the layer, so it hears the layer's way of saying
+        // "no": the versioned envelope, whose message says what went wrong
+        // and names the path it was about.
+        //
+        // It used to be a bare fetch with a bare `!response.ok`, which threw
+        // the layer's sentence away and spoke its own instead - "Bad Request",
+        // a status word that says nothing about which path was refused.
+        //
+        // The deadline stays: a bare fetch with no deadline left the browser
+        // spinning for ever when the workspace path was refused - the server
+        // answers, but the listing that gates the screen never settles.
+        // Found by opening /files on the deployed site with no workspace and
+        // watching the spinner turn indefinitely.
+        const body = await fetchWrapper<{ file: FileInfo }>(getFileApiUrl(path), {
+          timeout: FILES_REQUEST_TIMEOUT_MS,
         })
-        if (!response.ok) {
-          throw new Error(t('repo.fileBrowser.errors.loadFiles', { status: response.statusText }))
-        }
-        const body = await response.json() as { file: FileInfo }
         const data = body.file
         setFiles(data)
         setCurrentPath(path)
@@ -181,9 +186,7 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
       if (!path || loadedChildrenRef.current.has(path)) return
       loadedChildrenRef.current.add(path)
       try {
-        const response = await fetch(getFileApiUrl(path))
-        if (!response.ok) return
-        const body = await response.json() as { file: FileInfo }
+        const body = await fetchWrapper<{ file: FileInfo }>(getFileApiUrl(path))
         const listing = body.file
         if (!listing.isDirectory) return
         setFiles((current) =>
@@ -191,11 +194,14 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
             ? { ...current, children: mergeChildren(rootsOf(current), path, listing.children ?? []) }
             : current,
         )
-      } catch {
+      } catch (err) {
+        // The folder refused to open. Say what the layer said, and let it be
+        // asked again: a folder that cannot be listed is not an empty folder.
         loadedChildrenRef.current.delete(path)
+        setError(err instanceof Error ? err.message : t('repo.fileBrowser.errors.loadFilesGeneric'))
       }
     },
-    [],
+    [t],
   )
 
   const isExpanded = useCallback((path: string) => expandedPaths.has(path), [expandedPaths])
@@ -214,13 +220,10 @@ export function useFileBrowserController(options: FileBrowserControllerOptions):
       }
       setLoading(true)
       try {
-        const response = await fetch(getFileApiUrl(file.path))
-        if (!response.ok) {
-          throw new Error(t('repo.fileBrowser.errors.loadFile', { status: response.statusText }))
-        }
-        const body = await response.json() as { file: FileInfo }
+        const body = await fetchWrapper<{ file: FileInfo }>(getFileApiUrl(file.path))
         const fullFileData: FileInfo = body.file
         setSelectedFile(fullFileData)
+        setError(null)
         onFileSelect?.(fullFileData)
         if (isMobile) {
           setIsPreviewModalOpen(true)

@@ -131,3 +131,59 @@ describe('the layer, the folder picker', () => {
     expect(body.browse.parentPath).toBe(path.join(tmpRoot, 'a'))
   })
 })
+
+/**
+ * The root, asked for by the client the way the client asks for it.
+ *
+ * The client leaves the name out - `path=` - and the file service has always
+ * read an empty path as the workspace root. The layer once read it as "you
+ * did not say" and refused with "Name the file to read"; the file page asked
+ * for the root in the way it always had, was told it had named nothing, and
+ * then said the directory was empty.
+ *
+ * These are on a real disk, through the real service, because the point is
+ * not what the door says about an empty string - it is what the two of them
+ * together do with one.
+ */
+describe('the layer, the root', () => {
+  it('answers with the root when the client leaves the name out', async () => {
+    await fs.mkdir(path.join(tmpRoot, 'projects'))
+    await fs.writeFile(path.join(tmpRoot, 'notes.md'), 'hello')
+
+    const res = await scopedRequest(
+      '/api/bff/files?path=',
+      { roots: [tmpRoot], browseRoot: tmpRoot, repoBase: tmpRoot },
+    )
+    expect(res.status).toBe(200)
+
+    const body = await res.json() as { file: { isDirectory: boolean; children: { name: string }[] } }
+    expect(body.file.isDirectory).toBe(true)
+    expect(body.file.children.map((child) => child.name).sort()).toEqual(['notes.md', 'projects'])
+  })
+
+  it('refuses a path that was never named at all', async () => {
+    const res = await scopedRequest(
+      '/api/bff/files',
+      { roots: [tmpRoot], browseRoot: tmpRoot, repoBase: tmpRoot },
+    )
+    expect(res.status).toBe(400)
+
+    const body = await res.json() as { error: { code: string } }
+    expect(body.error.code).toBe('bad_request')
+  })
+
+  it('still refuses an empty name at the doors that want a file', async () => {
+    // An empty path is the root for the listing. It is not a file, so the
+    // doors that read a file must not treat it as one - and they must not
+    // treat it as "the root" either, because "delete the root" is not a
+    // thing anybody asked for.
+    const res = await scopedRequest(
+      '/api/bff/files/raw?path=',
+      { roots: [tmpRoot], browseRoot: tmpRoot, repoBase: tmpRoot },
+    )
+    expect(res.status).toBe(400)
+
+    const body = await res.json() as { error: { code: string } }
+    expect(body.error.code).toBe('bad_request')
+  })
+})

@@ -30,7 +30,15 @@ const tree: Record<string, FileInfo> = {
 const fetchMock = vi.fn()
 
 function jsonResponse(body: unknown, ok = true) {
-  return { ok, status: ok ? 200 : 500, json: async () => body }
+  // `text()` as well as `json()`: the client reads the layer's answer through
+  // the one wrapper that reads the versioned envelope, and that wrapper reads
+  // the body as text first.
+  return {
+    ok,
+    status: ok ? 200 : 500,
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  }
 }
 
 beforeEach(() => {
@@ -83,11 +91,38 @@ describe('FileTreeExplorer', () => {
   })
 
   it('shows an error state when the directory cannot be loaded', async () => {
-    fetchMock.mockImplementation(async () => jsonResponse({ error: 'nope' }, false))
+    // The sentence on screen is the layer's, not the client's own: the client
+    // used to say "Failed to load files", which says nothing about which path
+    // was refused - and the layer had said exactly which one.
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ error: { code: 'not_found', message: 'No file is known under "workspace/missing"' } }, false),
+    )
 
     render(<FileTreeExplorer rootPath="missing" onSelectFile={vi.fn()} />)
 
-    expect(await screen.findByText('Failed to load files')).toBeInTheDocument()
+    expect(await screen.findByText('No file is known under "workspace/missing"')).toBeInTheDocument()
+    expect(screen.queryByText('Failed to load files')).not.toBeInTheDocument()
+  })
+
+  it('does not call a folder that could not be opened empty', async () => {
+    // An empty folder is a different thing from a folder the server refused
+    // to open, and the client used to show the first when it was given the
+    // second.
+    fetchMock.mockImplementation(async (url: string) => {
+      const path = new URL(url, 'http://localhost').searchParams.get('path') ?? ''
+      if (path === 'src') {
+        return jsonResponse({ error: { code: 'not_found', message: 'No file is known under "src"' } }, false)
+      }
+      return jsonResponse({ file: tree[''] })
+    })
+
+    render(<FileTreeExplorer rootPath="" onSelectFile={vi.fn()} />)
+    await screen.findByText('src')
+
+    fireEvent.click(screen.getByText('src').closest('button')!)
+
+    expect(await screen.findByText('No file is known under "src"')).toBeInTheDocument()
+    expect(screen.queryByText('No files in this directory')).not.toBeInTheDocument()
   })
 })
 

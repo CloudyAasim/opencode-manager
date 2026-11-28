@@ -114,4 +114,33 @@ describe('「它不在」这句话', () => {
       ].join('\n'),
     ).toBe(0)
   })
+
+  it('这一层不替文件服务解释路径', () => {
+    // One path, one meaning. The file service reads an empty path as the
+    // workspace root - it always has - and the client asks for the root that
+    // way. The layer read it as "you did not say" for a while, and the file
+    // page asked for the root and was told it had named nothing; the page
+    // then said the directory was empty, which is a different sentence and a
+    // false one.
+    //
+    // So the layer hands the path to the service and lets the service say
+    // what it means. Two things may be refused here, and they are not the
+    // same thing: a path that was never named at all is a question without a
+    // subject, and an empty path is the root.
+    const layer = fs.readFileSync(LAYER, 'utf8')
+    const start = layer.indexOf("app.get('/'")
+    const next = layer.indexOf("app.get('", start + 1)
+    const listing = layer.slice(start, next === -1 ? undefined : next)
+
+    expect(start, '没找到清单门，这条门禁正在空跑').toBeGreaterThan(-1)
+    expect(listing, '清单门不许自己解释路径：它把路径交给文件服务').toContain('fileService.getFile(path)')
+    expect(
+      listing,
+      '清单门要问的是「有没有说」，不是「说是不是空」——空名就是根',
+    ).toContain('path === undefined')
+    expect(
+      listing,
+      '清单门不许把空名当「没有名字」——空名就是根，文件服务一直这么读',
+    ).not.toContain('if (!path)')
+  })
 })

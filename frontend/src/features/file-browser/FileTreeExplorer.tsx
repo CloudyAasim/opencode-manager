@@ -29,9 +29,11 @@ interface TreeNodeProps {
 }
 
 function TreeNode({ file, guides, isLast, selectedPath, onSelectFile }: TreeNodeProps) {
+  const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
   const [children, setChildren] = useState<FileInfo[] | null>(null)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const prefix = `${guides.map((draw) => (draw ? '│  ' : '   ')).join('')}${isLast ? '└─' : '├─'}`
 
@@ -44,10 +46,13 @@ function TreeNode({ file, guides, isLast, selectedPath, onSelectFile }: TreeNode
     setExpanded(next)
     if (next && children === null) {
       setLoading(true)
+      setError(null)
       try {
         setChildren(await fetchChildren(file.path))
-      } catch {
-        setChildren([])
+      } catch (err) {
+        // The folder refused to open. An empty folder is a different thing,
+        // and it is not what the server said - so say what it said instead.
+        setError(err instanceof Error ? err.message : t('repo.fileBrowser.errors.loadFilesGeneric'))
       } finally {
         setLoading(false)
       }
@@ -94,6 +99,14 @@ function TreeNode({ file, guides, isLast, selectedPath, onSelectFile }: TreeNode
               onSelectFile={onSelectFile}
             />
           ))}
+          {error && (
+            <div
+              className="whitespace-pre py-1 font-mono text-xs text-destructive"
+              style={{ paddingLeft: `${(guides.length + 1) * 1.5}rem` }}
+            >
+              {error}
+            </div>
+          )}
           {loading && (
             <div className="py-1 font-mono text-xs text-muted-foreground" style={{ paddingLeft: `${(guides.length + 1) * 1.5}rem` }}>
               {'│  '.repeat(guides.length + 1)}…
@@ -128,8 +141,11 @@ export const FileTreeExplorer = memo(function FileTreeExplorer({
     setError(null)
     try {
       setChildren(await fetchChildren(rootPath))
-    } catch {
-      setError(t('repo.fileBrowser.errors.loadFilesGeneric'))
+    } catch (err) {
+      // The layer's sentence, not the client's own: the client's said
+      // "loading failed", which is a different fact and says nothing about
+      // which path was refused.
+      setError(err instanceof Error ? err.message : t('repo.fileBrowser.errors.loadFilesGeneric'))
     } finally {
       setLoading(false)
     }

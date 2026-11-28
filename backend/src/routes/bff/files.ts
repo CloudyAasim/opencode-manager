@@ -56,15 +56,29 @@ export function createBffFileRoutes(registry: ProviderRegistry, database: Databa
    *
    * A file is a path, and the path is the client's to name - the file service
    * checks it against the caller's own roots, the same way it always did.
+   *
+   * Two things can be missing here, and they are not the same thing: a path
+   * that was never named at all (no `path` in the query) is a question
+   * without a subject, and an empty path is the client's name for the
+   * workspace root. The file service reads an empty path as the root - it
+   * always has - and the client asks for the root that way, so the layer must
+   * not read it as "you did not say".
+   *
+   * It did, once. The listing door refused an empty path with "Name the file
+   * to read", the file page asked for the root in the way it always had, and
+   * the page was told it had named nothing. The page then said the directory
+   * was empty - a different sentence, and a false one. One path, one meaning:
+   * the layer passes the path to the service and lets the service say what
+   * it means.
    */
   function pathOf(c: Context): string | undefined {
-    return c.req.query('path') ?? undefined
+    return c.req.query('path')
   }
 
   app.get('/', (c) =>
     handle(c, async () => {
       const path = pathOf(c)
-      if (!path) {
+      if (path === undefined) {
         return fail(c, 400, 'bad_request', 'Name the file to read')
       }
 

@@ -440,3 +440,46 @@ test.describe('preview scrolling', () => {
     expect(scrolled.scrollHeight).toBeGreaterThan(scrolled.clientHeight ?? 0)
   })
 })
+
+/**
+ * What the page says when the layer refuses.
+ *
+ * Every other spec in this file mocks a listing that arrives. That is why a
+ * page which claimed "this directory is empty" while the server had refused
+ * could pass all of them: the refusal never happened in the test, so the lie
+ * was never contradicted.
+ *
+ * So here the layer refuses, in the shape it refuses in, and the page has to
+ * say the layer's sentence - and must not say the directory is empty.
+ */
+test.describe('files page when the layer refuses', () => {
+  const REFUSAL = 'Name the file to read'
+
+  async function refuse(page: Page) {
+    await signIn(page)
+    await installApiMocks(page, { repos: [REPO] })
+    await page.route(/.*\/api\/bff\/files(\?.*)?$/, (route) =>
+      route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'bad_request', message: REFUSAL } }),
+      }),
+    )
+  }
+
+  test('says the layer sentence', async ({ page }) => {
+    await refuse(page)
+
+    await page.goto('/files')
+    await expect(page.getByText(REFUSAL)).toBeVisible({ timeout: 15_000 })
+  })
+
+  test('does not say the directory is empty', async ({ page }) => {
+    await refuse(page)
+
+    await page.goto('/files')
+    await expect(page.getByText(REFUSAL)).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(/No files in this directory|此目录中没有文件/)).toHaveCount(0)
+    await expect(page.getByText(/This directory is empty|这个目录是空的/)).toHaveCount(0)
+  })
+})

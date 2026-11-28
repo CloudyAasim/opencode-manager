@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { PanelLoading } from '@/components/ui/panel-loading'
 import { PanelMessage } from '@/components/ui/panel-message'
-import { RefreshCw, Upload, FolderOpen, FileText } from 'lucide-react'
+import { RefreshCw, Upload, FolderOpen, FileText, AlertCircle } from 'lucide-react'
 import { useMobile } from '@/hooks/useMobile'
 import { useFileBrowserController, type FileBrowserController } from './useFileBrowserController'
 import { STORAGE_KEYS } from '@/lib/storage-keys'
@@ -96,9 +96,6 @@ export const FileBrowserView = forwardRef<FileBrowserHandle, FileBrowserViewProp
               <RefreshCw className="size-4" />
             </Button>
           </div>
-          {controller.error && (
-            <div className="text-sm text-destructive bg-destructive/10 p-2 rounded mt-2">{controller.error}</div>
-          )}
         </CardHeader>
       )}
 
@@ -151,10 +148,29 @@ export const FileBrowserView = forwardRef<FileBrowserHandle, FileBrowserViewProp
             </div>
           )}
 
+          {/* What the layer said, where the listing would have been.
+
+              The refusal used to live in the header - and the files page has
+              no header, so the page said the directory was empty while the
+              server had refused. It used to be the client's own sentence too
+              ("Bad Request"), which says nothing about which path was
+              refused. Now it is the layer's sentence, said in the place where
+              the claim it contradicts used to be made. */}
+          {controller.error && (
+            <PanelMessage
+              icon={<AlertCircle />}
+              tone="error"
+              title={t('repo.fileBrowser.loadFailed')}
+              detail={controller.error}
+              size="sm"
+              className="px-3 py-2"
+            />
+          )}
+
           <div ref={setList} data-testid="file-list-scroller" className="flex-1 min-h-0 overflow-y-auto">
             {controller.loading && !controller.files ? (
               <PanelLoading className="h-64" size="md" />
-            ) : (
+            ) : controller.files ? (
               <FileTree
                 files={visibleFiles}
                 onFileSelect={(f) => void controller.selectFile(f)}
@@ -171,7 +187,7 @@ export const FileBrowserView = forwardRef<FileBrowserHandle, FileBrowserViewProp
                 onToggleDirectory={controller.toggleDirectory}
                 onLoadChildren={controller.loadChildren}
               />
-            )}
+            ) : null}
           </div>
         </div>
 

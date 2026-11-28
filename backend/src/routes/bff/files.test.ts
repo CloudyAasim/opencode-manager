@@ -146,6 +146,28 @@ describe('the layer, files', () => {
       expect(getFile).not.toHaveBeenCalled()
     })
 
+    it('hands an empty name to the service as it is', async () => {
+      // The client names the workspace root by leaving the name out, and the
+      // file service reads an empty path as the root - it always has. The
+      // layer must not read it as "you did not say": it refused once, and the
+      // file page was left saying the directory was empty.
+      getFile.mockResolvedValue({
+        name: 'workspace',
+        path: '',
+        isDirectory: true,
+        size: 0,
+        children: [],
+        lastModified: new Date(),
+      })
+
+      const response = await app.request('/api/bff/files?path=')
+      const body = await response.json() as { file: FileInfo }
+
+      expect(response.status).toBe(200)
+      expect(getFile).toHaveBeenCalledWith('')
+      expect(body.file.isDirectory).toBe(true)
+    })
+
     it('refuses a path that is not the caller’s, in the envelope', async () => {
       getFile.mockRejectedValue(
         Object.assign(new Error('Path is outside the allowed workspace'), { statusCode: 403 }),

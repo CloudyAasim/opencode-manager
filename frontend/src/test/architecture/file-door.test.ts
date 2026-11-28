@@ -42,6 +42,18 @@ function browserSources(): string[] {
   return found.sort()
 }
 
+/**
+ * The file browser's own sources - the ones that talk about files.
+ */
+function fileBrowserSources(): string[] {
+  const dir = path.join(SRC_DIR, 'features', 'file-browser')
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(ts|tsx)$/.test(entry.name) && !/\.(test|spec)\.tsx?$/.test(entry.name))
+    .map((entry) => path.join(dir, entry.name))
+    .sort()
+}
+
 describe('前端问文件的那扇门', () => {
   it('门禁自己看得见东西', () => {
     expect(browserSources().length, '一个前端源文件都没扫到，这条门禁正在空跑').toBeGreaterThan(10)
@@ -85,5 +97,83 @@ describe('前端问文件的那扇门', () => {
       asking.length,
       '前端一处也没问这一层，那上面那条门禁只是在说一件没有发生的事',
     ).toBeGreaterThan(0)
+  })
+
+  it('前端不许把这一层的话换掉', () => {
+    // The client asked the layer and then threw the layer's sentence away,
+    // speaking its own instead: "Bad Request", a status word that says
+    // nothing about which path was refused. One way of hearing "no" in this
+    // client, and it is the one that reads the versioned envelope.
+    const offenders: string[] = []
+    for (const file of fileBrowserSources()) {
+      const source = fs.readFileSync(file, 'utf8')
+      if (source.includes('statusText')) {
+        offenders.push(`${path.relative(SRC_DIR, file)}（statusText）`)
+      }
+      if (/(?<![.\w])fetch\(/.test(source)) {
+        offenders.push(`${path.relative(SRC_DIR, file)}（自己发请求）`)
+      }
+    }
+
+    expect(
+      offenders,
+      [
+        `文件浏览器自己发请求、自己说话：${offenders.join(', ')}`,
+        '前端问这一层，就得照这一层的话说话——信封里那句话，是为这个准备的。',
+      ].join('\n'),
+    ).toEqual([])
+
+    const controller = fs.readFileSync(
+      path.join(SRC_DIR, 'features', 'file-browser', 'useFileBrowserController.ts'),
+      'utf8',
+    )
+    expect(
+      controller,
+      '文件浏览器要问这一层，得用那个会读信封的包装——不然它听不见这一层的话',
+    ).toContain('fetchWrapper')
+
+    // The sentence on screen has to be the layer's. A client that builds its
+    // own refusal out of its own words says something different from what the
+    // server said, and the difference is exactly what a person cannot act on.
+    const ownWords: string[] = []
+    for (const file of fileBrowserSources()) {
+      const source = fs.readFileSync(file, 'utf8')
+      if (/setError\(t\(/.test(source)) {
+        ownWords.push(path.relative(SRC_DIR, file))
+      }
+    }
+
+    expect(
+      ownWords,
+      [
+        `这些地方自己编了拒绝的话：${ownWords.join(', ')}`,
+        '客户端不许自己造那句拒绝——这一层的话，就是这一层的话。',
+      ].join('\n'),
+    ).toEqual([])
+  })
+
+  it('被拒绝的时候不许说「空」', () => {
+    // The page claimed "this directory is empty" while the server had
+    // refused the listing. The claim is only allowed where a listing really
+    // arrived - so the tree may not be drawn when there is no listing, and
+    // the refusal has to be on screen where the claim would have been.
+    const view = fs.readFileSync(
+      path.join(SRC_DIR, 'features', 'file-browser', 'FileBrowserView.tsx'),
+      'utf8',
+    )
+
+    expect(
+      view,
+      '没有清单的时候不许画目录树——那棵树会说「这个目录是空的」',
+    ).toContain('controller.files ?')
+
+    const explorer = fs.readFileSync(
+      path.join(SRC_DIR, 'features', 'file-browser', 'FileTreeExplorer.tsx'),
+      'utf8',
+    )
+    expect(
+      explorer,
+      '打不开的文件夹不许当成空文件夹',
+    ).not.toContain('setChildren([])')
   })
 })
