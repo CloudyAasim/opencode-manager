@@ -326,6 +326,14 @@ twice.
 The path is the client's to name, and it is checked against the caller's own
 roots - the same check the manager's doors did, in the same place.
 
+Two different things can be missing from that path, and they are not the same
+thing. An **empty** path is the client's name for the workspace root - that is
+how the file browser asks for it - and the listing answers with the root. A
+path that was **not named at all** is a question without a subject, and the
+door refuses it with `bad_request`. The doors that read a file - the bytes, the
+parts of a file, the moves, the copies - refuse an empty name too: "empty
+means the root" is a fact about the listing, not about deleting things.
+
 ### The files that match a word
 
 `GET /api/bff/files/search?query=<word>` answers with the paths that match.
