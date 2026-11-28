@@ -3,17 +3,10 @@ import type {
   UpdateSettingsRequest,
   OpenCodeImportStatus,
   SyncOpenCodeImportResponse,
-  SkillFileInfo,
-  CreateSkillRequest,
-  UpdateSkillRequest,
-  SkillScope,
-  InstallSkillFromGithubRequest,
-  InstallSkillResponse,
 } from './types/settings'
 import { API_BASE_URL } from '@/config'
 import { REQUEST_TIMEOUTS } from './timeouts'
 import { fetchWrapper, FetchError } from './fetchWrapper'
-import { appendFilesWithManifest } from './uploadManifest'
 
 const DEFAULT_USER_ID = 'default'
 
@@ -177,92 +170,7 @@ export const settingsApi = {
     return fetchWrapper(`${API_BASE_URL}/api/health/version`)
   },
 
-  listManagedSkills: async (repoId?: number, directory?: string): Promise<SkillFileInfo[]> => {
-    const searchParams = new URLSearchParams()
-    if (repoId) searchParams.set('repoId', String(repoId))
-    if (directory) searchParams.set('directory', directory)
-    const query = searchParams.toString() ? `?${searchParams.toString()}` : ''
-    const payload: unknown = await fetchWrapper(`${API_BASE_URL}/api/settings/skills${query}`)
-    // `fetchWrapper` is generic and defaults to `unknown`; returning it from a
-    // function annotated `Promise<SkillFileInfo[]>` asserted the shape without
-    // checking it, and nothing between the socket and this return value did
-    // either. A payload that is not an array used to travel straight into
-    // SkillLibraryList, where `data ?? []` let it through - `??` catches null
-    // and undefined and nothing else, and an object is neither - and the first
-    // `.filter` on it threw, taking the whole page to the error boundary.
-    //
-    // Failing here instead means the dialog shows its own error state and the
-    // payload is logged, rather than the app dying with `n.filter is not a
-    // function` and no clue what the server actually sent.
-    if (!Array.isArray(payload)) {
-      console.warn(
-        '[settings] /api/settings/skills did not return an array',
-        { repoId, directory, received: typeof payload, payload },
-      )
-      throw new FetchError('Unexpected skills response', 200, 'INVALID_SHAPE')
-    }
-    return payload as SkillFileInfo[]
-  },
 
-  getSkill: async (name: string, scope: SkillScope, repoId?: number): Promise<SkillFileInfo> => {
-    const params = new URLSearchParams({ scope })
-    if (repoId) params.set('repoId', String(repoId))
-    return fetchWrapper(`${API_BASE_URL}/api/settings/skills/${name}?${params}`)
-  },
-
-  createSkill: async (data: CreateSkillRequest): Promise<SkillFileInfo> => {
-    return fetchWrapper(`${API_BASE_URL}/api/settings/skills`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    })
-  },
-
-  updateSkill: async (name: string, scope: SkillScope, data: UpdateSkillRequest, repoId?: number): Promise<SkillFileInfo> => {
-    const params = new URLSearchParams({ scope })
-    if (repoId) params.set('repoId', String(repoId))
-    return fetchWrapper(`${API_BASE_URL}/api/settings/skills/${name}?${params}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    })
-  },
-
-  deleteSkill: async (name: string, scope: SkillScope, repoId?: number): Promise<{ success: boolean }> => {
-    const params = new URLSearchParams({ scope })
-    if (repoId) params.set('repoId', String(repoId))
-    return fetchWrapper(`${API_BASE_URL}/api/settings/skills/${name}?${params}`, {
-      method: 'DELETE',
-    })
-  },
-
-  installSkillFromGithub: async (data: InstallSkillFromGithubRequest): Promise<InstallSkillResponse> => {
-    return fetchWrapper(`${API_BASE_URL}/api/settings/skills/install`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    })
-  },
-
-  installSkillFromUpload: async (data: {
-    files: File[]
-    scope: SkillScope
-    repoId?: number
-    overwrite?: boolean
-  }): Promise<InstallSkillResponse> => {
-    const formData = new FormData()
-    formData.append('sourceType', 'upload')
-    formData.append('scope', data.scope)
-    if (data.repoId !== undefined) formData.append('repoId', String(data.repoId))
-    if (data.overwrite !== undefined) formData.append('overwrite', String(data.overwrite))
-
-    appendFilesWithManifest(formData, data.files)
-
-    return fetchWrapper(`${API_BASE_URL}/api/settings/skills/install`, {
-      method: 'POST',
-      body: formData,
-    })
-  },
 }
 
 export interface VersionInfo {

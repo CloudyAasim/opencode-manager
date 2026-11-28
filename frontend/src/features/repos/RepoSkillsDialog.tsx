@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { DeleteDialog } from '@/components/ui/delete-dialog'
 import { SkillLibraryList } from '@/components/skills/SkillLibraryList'
 import { SkillInstallDialog } from '@/features/settings/SkillInstallDialog'
-import { settingsApi } from '@/api/settings'
+import { listSkills } from '@/api/skills'
 import { useLoadSkill } from '@/hooks/useOpenCode'
 import { useDeleteSkill } from '@/hooks/useDeleteSkill'
 import { invalidateSkillCaches, skillsQueryKey } from '@/lib/queryInvalidation'
@@ -42,7 +42,7 @@ export function RepoSkillsDialog({
 
   const { isLoading, data, error } = useQuery({
     queryKey: skillsKey,
-    queryFn: () => settingsApi.listManagedSkills(repoId, directory),
+    queryFn: () => listSkills(repoId, directory),
     enabled: open && (!!repoId || !!directory),
     staleTime: 30000,
   })

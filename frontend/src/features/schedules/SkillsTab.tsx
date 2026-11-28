@@ -14,6 +14,15 @@ type SkillsTabProps = {
   onSkillNotesChange: (value: string) => void
   skills: Array<{ name: string; description: string }>
   skillsLoading: boolean
+  /**
+   * What the server said when it would not say.
+   *
+   * A refused listing is not an empty one: a person who is told "there are no
+   * skills" and then finds some is worse off than one who was told the truth.
+   * So the sentence is this layer's, and it goes where the skills would have
+   * gone.
+   */
+  skillsError?: Error | null
 }
 
 export function SkillsTab({
@@ -23,6 +32,7 @@ export function SkillsTab({
   onSkillNotesChange,
   skills,
   skillsLoading,
+  skillsError = null,
 }: SkillsTabProps) {
   const { t } = useI18n()
 
@@ -38,6 +48,14 @@ export function SkillsTab({
 
         {skillsLoading ? (
           <PanelLoading className="py-8" size="md" />
+        ) : skillsError ? (
+          <PanelMessage
+            tone="error"
+            icon={<Sparkles />}
+            title={t('schedules.skills.listingFailed')}
+            detail={skillsError.message}
+            className="p-6"
+          />
         ) : skills.length === 0 ? (
           <PanelMessage
   icon={<Sparkles />}

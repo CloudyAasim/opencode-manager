@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { settingsApi } from '@/api/settings'
+import { deleteSkill as deleteSkillRequest } from '@/api/skills'
 import { invalidateSkillCaches } from '@/lib/queryInvalidation'
 import { useI18n } from '@/lib/i18n'
 import type { SkillFileInfo } from '@opencode-manager/shared'
@@ -13,7 +13,7 @@ export function useDeleteSkill() {
 
   const deleteMutation = useMutation({
     mutationFn: ({ name, scope, repoId }: { name: string; scope: SkillFileInfo['scope']; repoId?: number }) =>
-      settingsApi.deleteSkill(name, scope, repoId),
+      deleteSkillRequest(name, scope, repoId),
     onSuccess: () => {
       invalidateSkillCaches(queryClient)
       toast.success(t('settingsPanels.skillsEditor.toast.deleteSucceeded'))

@@ -31,8 +31,16 @@ export const MCP_SERVERS_KEY = ['mcp', 'servers'] as const
 /** The commands the agent offers. They come from the layer, not from the agent. */
 export const COMMANDS_KEY_PREFIX = ['bff', 'commands'] as const
 
-/** The skills of a repository. */
-export const SKILLS_KEY_PREFIX = ['settings', 'skills'] as const
+/**
+ * The skills.
+ *
+ * They come from the layer the client talks to, so the key says what they
+ * are - the same way the directory files' key says what they are. It used to
+ * say `settings`, because they were asked of the manager's own door; and it
+ * used to have a second name (`managed-skills`) for the listing of the whole
+ * host, which is a name written down twice for one piece of data.
+ */
+export const SKILLS_KEY_PREFIX = ['skills'] as const
 
 /** The agent's instruction file. */
 export const AGENTS_MD_KEY = ['agents-md'] as const
@@ -161,15 +169,21 @@ export function commandsQueryKey(serverUrl: string | null | undefined, locale: s
  * The skills of a repository, as they are cached.
  *
  * A repository may be named by its directory or by its number; the two are
- * different slots because they are different questions.
+ * different slots because they are different questions. The skills of the
+ * whole host are one slot of their own - and it is the one every refresh of
+ * the family reaches.
  */
 export function skillsQueryKey(
   repoId: number | null | undefined,
   directory: string | null | undefined,
 ) {
-  return directory
-    ? [...SKILLS_KEY_PREFIX, 'directory', directory]
-    : [...SKILLS_KEY_PREFIX, repoId]
+  if (directory) {
+    return [...SKILLS_KEY_PREFIX, 'directory', directory]
+  }
+  if (repoId !== null && repoId !== undefined) {
+    return [...SKILLS_KEY_PREFIX, repoId]
+  }
+  return [...SKILLS_KEY_PREFIX]
 }
 
 export function invalidateProviderCaches(queryClient: QueryClient) {
@@ -199,7 +213,6 @@ export function invalidateConfigCaches(
   queryClient.invalidateQueries({ queryKey: ['health'] })
   queryClient.invalidateQueries({ queryKey: [...MCP_SERVERS_KEY] })
   queryClient.invalidateQueries({ queryKey: [...SKILLS_KEY_PREFIX] })
-  queryClient.invalidateQueries({ queryKey: ['managed-skills'] })
   queryClient.invalidateQueries({ queryKey: ['directory-files'] })
   invalidateProviderCaches(queryClient)
 }
@@ -219,7 +232,6 @@ export function refreshOpenCodeServerCaches(queryClient: QueryClient, version?: 
 
 export function invalidateSkillCaches(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: [...SKILLS_KEY_PREFIX] })
-  queryClient.invalidateQueries({ queryKey: ['managed-skills'] })
   queryClient.invalidateQueries({ queryKey: ['health'] })
 }
 

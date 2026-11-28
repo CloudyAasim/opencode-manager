@@ -34,12 +34,13 @@ describe('ServiceError hierarchy', () => {
     const missing = new SkillNotFoundError('deploy', 'project')
     expect(missing).toBeInstanceOf(NotFoundError)
     expect(missing.statusCode).toBe(404)
-    expect(missing.message).toBe('Skill "deploy" not found in project scope')
+    // The same sentence the other families say, in the layer's own words.
+    expect(missing.message).toBe('No project skill is known under "deploy"')
 
     const duplicate = new SkillAlreadyExistsError('deploy', 'global')
     expect(duplicate).toBeInstanceOf(ConflictError)
     expect(duplicate.statusCode).toBe(409)
-    expect(duplicate.message).toBe('Skill "deploy" already exists in global scope')
+    expect(duplicate.message).toBe('A global skill is already known under "deploy"')
 
     const repo = new RepositoryAlreadyExistsError('my-repo')
     expect(repo).toBeInstanceOf(ConflictError)

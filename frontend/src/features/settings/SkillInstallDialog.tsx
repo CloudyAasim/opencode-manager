@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { getRepoDisplayName } from '@/lib/utils'
-import { settingsApi } from '@/api/settings'
+import { installSkillFromGithub, installSkillFromUpload } from '@/api/skills'
 import { listRepos } from '@/api/repos'
 import { FetchError } from '@/api/fetchWrapper'
 import { toast } from 'sonner'
@@ -55,15 +55,14 @@ export function SkillInstallDialog({ open, onOpenChange, onInstalled }: SkillIns
   const installMutation = useMutation({
     mutationFn: () => {
       if (sourceType === 'github') {
-        return settingsApi.installSkillFromGithub({
-          sourceType,
+        return installSkillFromGithub({
           url,
           scope,
           repoId: scope === 'project' ? selectedRepoId : undefined,
           overwrite: overwrite || undefined,
         })
       }
-      return settingsApi.installSkillFromUpload({
+      return installSkillFromUpload({
         files,
         scope,
         repoId: scope === 'project' ? selectedRepoId : undefined,

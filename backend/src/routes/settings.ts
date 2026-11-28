@@ -7,7 +7,6 @@ import { createSettingsRouteContext } from './settings/context'
 import { createPreferencesRoutes } from './settings/preferences'
 import { createOpenCodeLifecycleRoutes } from './settings/opencode-lifecycle'
 import { createConfigEditorRoutes } from './settings/config-editor'
-import { createSkillsRoutes } from './settings/skills'
 import { createCredentialsRoutes } from './settings/credentials'
 import { createSystemRoutes } from './settings/system'
 
@@ -23,7 +22,6 @@ export function createSettingsRoutes(
   app.route('/', createPreferencesRoutes(ctx))
   app.route('/', createOpenCodeLifecycleRoutes(ctx))
   app.route('/', createConfigEditorRoutes(ctx))
-  app.route('/', createSkillsRoutes(ctx))
   app.route('/', createCredentialsRoutes())
   app.route('/', createSystemRoutes(ctx))
 

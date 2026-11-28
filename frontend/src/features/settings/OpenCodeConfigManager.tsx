@@ -19,13 +19,14 @@ import { scrollSectionIntoView } from '@/lib/settingsScroll'
 import { VersionSelectDialog } from './VersionSelectDialog'
 import { settingsApi } from '@/api/settings'
 import { listDirectoryFiles } from '@/api/directory-files'
+import { listSkills } from '@/api/skills'
 import { configApi } from '@/api/config'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useServerHealth } from '@/hooks/useServerHealth'
 import { useOpenCodeServerActions } from '@/hooks/useOpenCodeServerActions'
 import { useOpenCodeConfigFile, OPEN_CODE_CONFIG_QUERY_KEY } from '@/hooks/useOpenCodeConfigFile'
 import { showToast } from '@/lib/toast'
-import { invalidateConfigCaches } from '@/lib/queryInvalidation'
+import { invalidateConfigCaches, skillsQueryKey } from '@/lib/queryInvalidation'
 import { getOpenCodeApiErrorMessage } from '@/lib/opencode-errors'
 import { FetchError } from '@/api/fetchWrapper'
 import { getPreferredOpenCodeConfigSource, downloadOpenCodeConfigSource } from '@/api/types/settings'
@@ -114,9 +115,18 @@ export function OpenCodeConfigManager() {
   
   const { data: config, isLoading } = useOpenCodeConfigFile()
 
-  const { data: managedSkills = [] } = useQuery({
-    queryKey: ['managed-skills'],
-    queryFn: () => settingsApi.listManagedSkills(),
+  /**
+   * The skills the manager knows about.
+   *
+   * The listing used to be read as `[]` when it could not be had, which made
+   * a refusal look like an empty shelf - and the count in the header quietly
+   * got smaller, so the person walked away believing there were fewer skills
+   * than there are. So the refusal is kept: it is carried down to the list,
+   * and the count says it does not know.
+   */
+  const { data: managedSkills, error: managedSkillsError } = useQuery({
+    queryKey: skillsQueryKey(undefined, undefined),
+    queryFn: () => listSkills(),
     staleTime: 5 * 60 * 1000,
   })
 
@@ -464,7 +474,9 @@ export function OpenCodeConfigManager() {
                 <div className="flex min-w-0 items-center gap-3">
                   <h4 className={SECTION_TITLE_CLASS}>{t('settingsPanels.configManager.skills')}</h4>
                   <span className={SECTION_META_CLASS}>
-                    {t('settingsPanels.configManager.configured', { count: managedSkills.length })}
+                    {managedSkillsError
+                      ? t('settingsPanels.configManager.configuredUnknown')
+                      : t('settingsPanels.configManager.configured', { count: managedSkills?.length ?? 0 })}
                   </span>
                 </div>
                 <ChevronDown className={cn(SECTION_CHEVRON_CLASS, expandedSections.skills && 'rotate-180')} />
@@ -475,6 +487,7 @@ export function OpenCodeConfigManager() {
               >
                 <SkillsEditor
                   managedSkills={managedSkills}
+                  skillsError={managedSkillsError}
                 />
               </div>
             </div>

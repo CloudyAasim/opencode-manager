@@ -81,9 +81,10 @@ export function SkillLibraryList({
   // the first `.filter` to run when the skills list opens, which is why the
   // crash always presented as the Skills screen.
   //
-  // `listManagedSkills` now rejects a non-array before it gets this far. This
-  // is the second line of defence, and it is here because the cost of being
-  // wrong is a dead page rather than a wrong count.
+  // The server's answer is checked against its own shape before it leaves the
+  // layer, so it is an array or it is a refusal - and a refusal never reaches
+  // here as data. This is the second line of defence, and it is here because
+  // the cost of being wrong is a dead page rather than a wrong count.
   const skills = Array.isArray(data) ? data : EMPTY
 
   const counts = useMemo(() => {
@@ -125,7 +126,7 @@ export function SkillLibraryList({
       <SettingsList
         isLoading={isLoading}
         error={error}
-        isEmpty={filteredSkills.length === 0}
+        isEmpty={!error && filteredSkills.length === 0}
         emptyTitle={emptyTitle ?? t('misc.skills.noSkills')}
         emptyHint={emptyHint ?? t('misc.skills.emptyHint')}
         errorTitle={t('misc.skills.errorTitle')}

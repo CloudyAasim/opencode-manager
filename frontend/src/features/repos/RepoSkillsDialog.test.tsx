@@ -7,15 +7,13 @@ import { RepoSkillsDialog } from './RepoSkillsDialog'
 import type { SkillFileInfo } from '@opencode-manager/shared'
 
 const mocks = vi.hoisted(() => ({
-  listManagedSkills: vi.fn(),
+  listSkills: vi.fn(),
   sendCommand: vi.fn(),
 }))
 
-vi.mock('@/api/settings', () => ({
-  settingsApi: {
-    listManagedSkills: mocks.listManagedSkills,
-    deleteSkill: vi.fn(),
-  },
+vi.mock('@/api/skills', () => ({
+  listSkills: mocks.listSkills,
+  deleteSkill: vi.fn(),
 }))
 
 vi.mock('@/api/bff', () => ({
@@ -66,7 +64,7 @@ describe('RepoSkillsDialog', () => {
 
   describe('tabs and skill filtering', () => {
     it('shows both tabs when skills exist', async () => {
-      mocks.listManagedSkills.mockResolvedValue(mockSkills)
+      mocks.listSkills.mockResolvedValue(mockSkills)
 
       render(
         <RepoSkillsDialog
@@ -82,7 +80,7 @@ describe('RepoSkillsDialog', () => {
     })
 
     it('shows project skills in project tab', async () => {
-      mocks.listManagedSkills.mockResolvedValue(mockSkills)
+      mocks.listSkills.mockResolvedValue(mockSkills)
 
       render(
         <RepoSkillsDialog
@@ -99,7 +97,7 @@ describe('RepoSkillsDialog', () => {
     })
 
     it('shows global skills in global tab', async () => {
-      mocks.listManagedSkills.mockResolvedValue(mockSkills)
+      mocks.listSkills.mockResolvedValue(mockSkills)
 
       render(
         <RepoSkillsDialog
@@ -121,7 +119,7 @@ describe('RepoSkillsDialog', () => {
     })
 
     it('shows empty state for project tab when no project skills', async () => {
-      mocks.listManagedSkills.mockResolvedValue([
+      mocks.listSkills.mockResolvedValue([
         {
           name: 'global-skill',
           description: 'A global skill',
@@ -151,7 +149,7 @@ describe('RepoSkillsDialog', () => {
 
   describe('load functionality', () => {
     it('makes skill cards clickable when sessionId is provided', async () => {
-      mocks.listManagedSkills.mockResolvedValue(mockSkills)
+      mocks.listSkills.mockResolvedValue(mockSkills)
       mocks.sendCommand.mockResolvedValue(undefined)
 
       const onSkillLoaded = vi.fn()
@@ -178,7 +176,7 @@ describe('RepoSkillsDialog', () => {
     })
 
     it('does not make skill cards clickable when sessionId is not provided', async () => {
-      mocks.listManagedSkills.mockResolvedValue(mockSkills)
+      mocks.listSkills.mockResolvedValue(mockSkills)
 
       render(
         <RepoSkillsDialog
@@ -198,7 +196,7 @@ describe('RepoSkillsDialog', () => {
     })
 
     it('calls sendCommand and closes dialog on card click', async () => {
-      mocks.listManagedSkills.mockResolvedValue(mockSkills)
+      mocks.listSkills.mockResolvedValue(mockSkills)
       mocks.sendCommand.mockReturnValue(new Promise(() => {}))
 
       const onSkillLoaded = vi.fn()
@@ -235,7 +233,7 @@ describe('RepoSkillsDialog', () => {
 
     it('shows toast error on sendCommand failure', async () => {
       const { showToast } = await import('@/lib/toast')
-      mocks.listManagedSkills.mockResolvedValue(mockSkills)
+      mocks.listSkills.mockResolvedValue(mockSkills)
       mocks.sendCommand.mockRejectedValue(new Error('Failed to load'))
 
       const onOpenChange = vi.fn()

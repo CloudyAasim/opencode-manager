@@ -71,11 +71,14 @@ vi.mock('@/api/settings', () => ({
     restartOpenCodeServer: mockRestartOpenCodeServer,
     getActiveOpenCodeSessions: mockGetActiveOpenCodeSessions,
     getOpenCodeImportStatus: mockGetOpenCodeImportStatus,
-    listManagedSkills: mockListManagedSkills,
     getAgentsMd: mockGetAgentsMd,
     syncOpenCodeImport: vi.fn(),
     upgradeOpenCode: vi.fn(),
   },
+}))
+
+vi.mock('@/api/skills', () => ({
+  listSkills: mockListManagedSkills,
 }))
 
 vi.mock('@/api/directory-files', () => ({

@@ -8,7 +8,11 @@ import { getOpenCodeGlobalSkillsPath, getWorkspacePath, FILE_LIMITS } from '@ope
 import { getRepoById, getRepoName, listRepos } from '../db/queries'
 import type { Repo } from '@opencode-manager/shared/types'
 import { ensureDirectoryExists, fileExists, readFileContent, writeFileContent, deletePath, listDirectory, normalizeUploadRelativePath, resolveWithinDirectory } from './file-operations'
-import type { OpenCodeClient } from './opencode/client'
+import { createOpenCodeClient, type OpenCodeClient } from './opencode/client'
+import { opencodeServerManager } from './opencode-single-server'
+import { restartOpenCode } from './opencode-restart'
+import type { OpenCodeSupervisor } from './opencode-supervisor'
+import { SettingsService } from './settings'
 import { logger } from '../utils/logger'
 import { githubFetchJson, githubFetchBinary, type GithubFetchFn } from '../utils/github'
 import { RepositoryNotFoundError, SkillNotFoundError, SkillAlreadyExistsError, ValidationError } from '../utils/errors'
@@ -33,6 +37,135 @@ interface PreparedSkillFiles {
   body: string
   files: SkillInstallFile[]
   filesInstalled: string[]
+}
+
+/**
+ * What an install left behind.
+ *
+ * The skills that were written are named, because a person who installed a
+ * skill wants to know what arrived. `restartRequired` says whether the agent
+ * still has to be restarted to see them.
+ */
+export interface SkillsInstallResult extends InstallSkillResponse {
+  restartRequired: boolean
+}
+
+/**
+ * The agent's own view of the skills.
+ *
+ * The agent knows about skills that are not on this host's disk - the ones a
+ * plugin gave it, or the ones a configuration file elsewhere points at - and
+ * the listing has to include them. Asking the agent is the manager's
+ * business: it knows which agent is behind the door, and the layer above must
+ * not, because it is supposed to say the same thing to every backend.
+ *
+ * So the client is the last argument and it is optional: the caller that
+ * does not care which agent is behind the door gets the manager's own one.
+ */
+function agentClient(db: Database): OpenCodeClient {
+  return createOpenCodeClient(
+    () => new SettingsService(db).getOpenCodeServerPassword(),
+    () => opencodeServerManager.getEffectiveServerHost(),
+  )
+}
+
+/**
+ * What has to happen once skills have landed on disk.
+ *
+ * A skill is read by the agent when the work calls for it, and the agent
+ * caches what it has read - so a skill that was just written is not there
+ * until the agent is told to look again. For the skills of the whole host
+ * that means "a restart is pending"; for a project's skill it means "the
+ * agent is restarted now, and told to read that project again".
+ *
+ * Which of the two it is, and how the agent is restarted, is the manager's
+ * business - it owns the agent. The layer above only says whether a restart
+ * is still owed.
+ */
+export type SkillReload = (scope: SkillScope, repoId: number | undefined) => Promise<boolean>
+
+let reloadSkills: SkillReload | null = null
+
+/**
+ * Who does the reload. The manager sets it once, when it starts.
+ */
+export function setSkillReload(reload: SkillReload | null): void {
+  reloadSkills = reload
+}
+
+/**
+ * The agent has to see the skills that were just written.
+ *
+ * When nobody has said how the agent is restarted, the safe answer is that a
+ * restart is owed: an agent that is behind is slower than an agent that is
+ * restarted by hand.
+ */
+async function reloadAfterInstall(scope: SkillScope, repoId: number | undefined): Promise<boolean> {
+  if (!reloadSkills) {
+    opencodeServerManager.markRestartPending()
+    return true
+  }
+  return reloadSkills(scope, repoId)
+}
+
+async function restartOpenCodeSafe(openCodeSupervisor: OpenCodeSupervisor | undefined, context: string): Promise<void> {
+  try {
+    await restartOpenCode(openCodeSupervisor)
+    logger.info(`Restarted OpenCode server after ${context}`)
+  } catch (restartError) {
+    logger.warn(`Failed to restart OpenCode server after ${context}:`, restartError)
+  }
+}
+
+async function dispatchSkillReload(
+  db: Database,
+  openCodeClient: OpenCodeClient,
+  openCodeSupervisor: OpenCodeSupervisor | undefined,
+  repoId: number,
+): Promise<void> {
+  const repo = getRepoById(db, repoId)
+  if (!repo) {
+    logger.warn(`Cannot dispatch skill reload: repo ${repoId} not found`)
+    return
+  }
+
+  await restartOpenCodeSafe(openCodeSupervisor, 'skill install')
+
+  try {
+    await openCodeClient.forward({
+      method: 'GET',
+      path: '/skill',
+      directory: repo.fullPath,
+    })
+    logger.info(`Dispatched skill reload for project ${repo.fullPath}`)
+  } catch (dispatchError) {
+    logger.warn('Failed to dispatch skill reload:', dispatchError)
+  }
+}
+
+/**
+ * What the manager does once a skill has been installed.
+ *
+ * The agent caches the skills it has read, and a project's skill is read when
+ * the agent works in that project - so a new one needs the agent to look
+ * again. Restarting it now and asking it for that project's skills does that.
+ * A skill of the whole host is a restart that is owed instead, because the
+ * agent is restarted by the person who is told about it.
+ */
+export async function reloadAfterSkillInstall(
+  db: Database,
+  openCodeClient: OpenCodeClient,
+  openCodeSupervisor: OpenCodeSupervisor | undefined,
+  scope: SkillScope,
+  repoId: number | undefined,
+): Promise<boolean> {
+  if (scope === 'project' && repoId !== undefined) {
+    await dispatchSkillReload(db, openCodeClient, openCodeSupervisor, repoId)
+    return false
+  }
+
+  opencodeServerManager.markRestartPending()
+  return true
 }
 
 function getSkillTargetRoot(db: Database, scope: SkillScope, repoId?: number): string {
@@ -180,8 +313,10 @@ export async function installSkillFromUploadedFiles(
   db: Database,
   input: InstallSkillUploadRequest,
   files: SkillInstallFile[],
-): Promise<InstallSkillResponse> {
-  return installSkillFiles(db, input, files)
+): Promise<SkillsInstallResult> {
+  const installed = await installSkillFiles(db, input, files)
+  const restartRequired = await reloadAfterInstall(input.scope, input.repoId)
+  return { ...installed, restartRequired }
 }
 
 interface GithubTreeSource {
@@ -298,10 +433,12 @@ export async function installSkillFromGithubTree(
   db: Database,
   input: InstallSkillFromGithubRequest,
   fetchFn: GithubFetchFn = fetch,
-): Promise<InstallSkillResponse> {
+): Promise<SkillsInstallResult> {
   const source = parseGithubTreeUrl(input.url)
   const files = await fetchGithubSkillFiles(source, fetchFn)
-  return installSkillFiles(db, input, files)
+  const installed = await installSkillFiles(db, input, files)
+  const restartRequired = await reloadAfterInstall(input.scope, input.repoId)
+  return { ...installed, restartRequired }
 }
 
 function getGlobalSkillsPath(): string {
@@ -491,10 +628,11 @@ function addSkill(result: SkillFileInfo[], seenLocations: Set<string>, skill: Sk
 
 export async function listManagedSkills(
   db: Database,
-  openCodeClient: OpenCodeClient,
   repoId?: number,
   directory?: string,
+  client: OpenCodeClient = agentClient(db),
 ): Promise<SkillFileInfo[]> {
+  const openCodeClient = client
   const globalPrefix = getGlobalSkillsPath()
   const allRepos = listRepos(db)
 
@@ -556,13 +694,13 @@ export async function listManagedSkills(
 
 export async function getSkill(
   db: Database,
-  openCodeClient: OpenCodeClient,
   name: string,
   scope: SkillScope,
   repoId?: number,
+  client: OpenCodeClient = agentClient(db),
 ): Promise<SkillFileInfo> {
   validateSkillName(name)
-  const skills = await listManagedSkills(db, openCodeClient, repoId)
+  const skills = await listManagedSkills(db, repoId, undefined, client)
   const match = skills.find(s =>
     s.name === name &&
     s.scope === scope &&
@@ -591,6 +729,11 @@ export async function createSkill(
   await writeFileContent(skillPath, buildSkillFileContent(name, description, body))
   logger.info(`Created skill "${name}" at ${skillPath}`)
 
+  // The agent is not running the skill that was just written down, so it has
+  // to be told that it is behind. The manager knows that; the layer above
+  // only reports it.
+  opencodeServerManager.markRestartPending()
+
   const repo = repoId ? getRepoById(db, repoId) : null
 
   return {
@@ -606,11 +749,11 @@ export async function createSkill(
 
 export async function updateSkill(
   db: Database,
-  openCodeClient: OpenCodeClient,
   name: string,
   scope: SkillScope,
   input: UpdateSkillRequest,
   repoId?: number,
+  client: OpenCodeClient = agentClient(db),
 ): Promise<SkillFileInfo> {
   const skillPath = getSkillFilePath(db, scope, name, repoId)
   const exists = await fileExists(skillPath)
@@ -619,13 +762,18 @@ export async function updateSkill(
     throw new SkillNotFoundError(name, scope)
   }
 
-  const existing = await getSkill(db, openCodeClient, name, scope, repoId)
+  const existing = await getSkill(db, name, scope, repoId, client)
 
   const description = input.description ?? existing.description
   const body = input.body ?? existing.body
 
   await writeFileContent(skillPath, buildSkillFileContent(name, description, body))
   logger.info(`Updated skill "${name}" at ${skillPath}`)
+
+  // The agent is not running the skill that was just written down, so it has
+  // to be told that it is behind. The manager knows that; the layer above
+  // only reports it.
+  opencodeServerManager.markRestartPending()
 
   return {
     name,
@@ -653,4 +801,9 @@ export async function deleteSkill(
 
   await deletePath(path.dirname(skillPath))
   logger.info(`Deleted skill "${name}" from ${path.dirname(skillPath)}`)
+
+  // The agent is still running the skill that was just removed, so it has to
+  // be told that it is behind. The manager knows that; the layer above only
+  // reports it.
+  opencodeServerManager.markRestartPending()
 }

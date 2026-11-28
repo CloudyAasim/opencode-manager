@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ChunkedFileInfoSchema, FileInfoSchema } from '../schemas/files'
 import { BrowseDirectoryResponseSchema } from '../schemas/filesystem'
+import { SkillScopeSchema } from '../schemas/skills'
 import {
   AgentConfigurationSchema,
   AgentDefaultsSchema,
@@ -521,4 +522,99 @@ export const BffDirectoryFileInstallResponseSchema = z.object({
 export type BffDirectoryFileInstallResponse = z.infer<
   typeof BffDirectoryFileInstallResponseSchema
 >
+
+/**
+ * The skills an agent can be given.
+ *
+ * A skill is a folder of instructions the agent reads when the work calls for
+ * it. The browser used to ask the manager for them itself, in the manager's
+ * own shape: a bare array for the listing, and a flat `{"error": "..."}` for
+ * everything that went wrong - so the browser knew two ways of hearing "no"
+ * about the same kind of thing, and had to learn both.
+ *
+ * The scope is part of what the client names, because a skill of the whole
+ * host and a skill of one project are not the same skill: they live in
+ * different places, and only the second one names a repository.
+ */
+export type SkillScope = z.infer<typeof SkillScopeSchema>
+
+/**
+ * One skill, as the layer names it.
+ *
+ * `location` is where the skill sits on this host, and it is the manager's
+ * fact rather than the layer's: it is useful to a person who wants to go and
+ * look, and it says nothing about how any backend stores a skill.
+ */
+export const BffSkillSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  body: z.string(),
+  scope: SkillScopeSchema,
+  location: z.string(),
+  repoId: z.number().optional(),
+  repoName: z.string().optional(),
+})
+export type BffSkill = z.infer<typeof BffSkillSchema>
+
+/**
+ * The skills, as a list.
+ *
+ * It comes back under the name of what it is, like everything else in this
+ * layer: a listing that is a bare array is a shape the client has to learn
+ * twice - once here and once wherever else a list of things comes back.
+ */
+export const BffSkillListResponseSchema = z.object({
+  skills: z.array(BffSkillSchema),
+})
+export type BffSkillListResponse = z.infer<typeof BffSkillListResponseSchema>
+
+/**
+ * One skill.
+ */
+export const BffSkillResponseSchema = z.object({
+  skill: BffSkillSchema,
+})
+export type BffSkillResponse = z.infer<typeof BffSkillResponseSchema>
+
+/**
+ * A skill that has been written.
+ *
+ * `restartRequired` says that the agent is not running the skill that was
+ * just written down: it is on disk, and the agent has not read it again yet.
+ */
+export const BffSkillSaveResponseSchema = z.object({
+  skill: BffSkillSchema,
+  restartRequired: z.boolean(),
+})
+export type BffSkillSaveResponse = z.infer<typeof BffSkillSaveResponseSchema>
+
+/**
+ * A skill that is no longer there.
+ *
+ * It says so plainly, and it does not name the skill: the client named it
+ * when it asked for it to be removed.
+ */
+export const BffSkillDeleteResponseSchema = z.object({
+  deleted: z.literal(true),
+  restartRequired: z.boolean(),
+})
+export type BffSkillDeleteResponse = z.infer<typeof BffSkillDeleteResponseSchema>
+
+/**
+ * Skills that have been put there.
+ *
+ * The names in the answer are the ones they were written under, because a
+ * person who installed a skill wants to know what arrived - and which file did
+ * not.
+ */
+export const BffSkillInstallResponseSchema = z.object({
+  installed: z.object({
+    skill: BffSkillSchema,
+    overwritten: z.boolean(),
+    sourceType: z.enum(['github', 'upload']),
+    filesInstalled: z.array(z.string()),
+  }),
+  restartRequired: z.boolean(),
+})
+export type BffSkillInstallResponse = z.infer<typeof BffSkillInstallResponseSchema>
 

@@ -5,7 +5,7 @@ import { useScheduleModels } from '@/hooks/useScheduleModels'
 import { resolveScheduleModel } from '@/lib/schedules/schedule-model'
 import { createBffClient } from '@/api/bff'
 import { findSelectedModel } from '@/api/providers'
-import { settingsApi } from '@/api/settings'
+import { listSkills } from '@/api/skills'
 import { listRepos, listBranches } from '@/api/repos'
 import type { Repo } from '@/api/types'
 import { API_BASE_URL } from '@/config'
@@ -21,6 +21,7 @@ import {
   type SchedulePreset,
 } from './schedule-utils'
 import { getRepoDisplayName } from '@/lib/utils'
+import { skillsQueryKey } from '@/lib/queryInvalidation'
 import { ASSISTANT_REPO_ID, ASSISTANT_REPO_NAME } from '@opencode-manager/shared/utils'
 import { DEFAULT_DESTRUCTIVE_BASH_PATTERNS } from '@opencode-manager/shared/schemas'
 import { Loader2 } from 'lucide-react'
@@ -100,9 +101,9 @@ export function ScheduleJobDialog({ open, onOpenChange, job, isSaving, onSubmit,
     staleTime: 5 * 60 * 1000,
   })
 
-  const { data: skills = [], isLoading: skillsLoading } = useQuery({
-    queryKey: ['managed-skills'],
-    queryFn: () => settingsApi.listManagedSkills(),
+  const { data: skills = [], isLoading: skillsLoading, error: skillsError } = useQuery({
+    queryKey: skillsQueryKey(undefined, undefined),
+    queryFn: () => listSkills(),
     enabled: open,
     staleTime: 5 * 60 * 1000,
   })
@@ -398,6 +399,7 @@ export function ScheduleJobDialog({ open, onOpenChange, job, isSaving, onSubmit,
             onSkillNotesChange={setSkillNotes}
             skills={skills}
             skillsLoading={skillsLoading}
+            skillsError={skillsError}
           />
         </Tabs>
 

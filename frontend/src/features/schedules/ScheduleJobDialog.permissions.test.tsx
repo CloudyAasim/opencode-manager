@@ -32,10 +32,8 @@ vi.mock('@/api/opencode', () => ({
   }),
 }))
 
-vi.mock('@/api/settings', () => ({
-  settingsApi: {
-    listManagedSkills: () => Promise.resolve([]),
-  },
+vi.mock('@/api/skills', () => ({
+  listSkills: () => Promise.resolve([]),
 }))
 
 vi.mock('@/api/repos', () => ({

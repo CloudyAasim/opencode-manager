@@ -195,6 +195,7 @@ export const schedules = {
       'Skills provide domain-specific instructions to the agent. Select which skills should be available when this schedule runs.',
     empty: 'No skills discovered.',
       emptyHint: 'Configure skill paths in Settings to make skills available here.',
+    listingFailed: 'Could not list the skills',
     searchPlaceholder: 'Search and select skills...',
     notes: 'Notes',
     notesPlaceholder: 'Optional notes about skill usage for this schedule.',

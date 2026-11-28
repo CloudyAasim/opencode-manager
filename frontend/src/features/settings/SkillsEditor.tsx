@@ -6,7 +6,7 @@ import { SkillDialog } from './SkillDialog'
 import { SkillInstallDialog } from './SkillInstallDialog'
 import { DeleteDialog } from '@/components/ui/delete-dialog'
 import { SkillLibraryList } from '@/components/skills/SkillLibraryList'
-import { settingsApi } from '@/api/settings'
+import { createSkill, updateSkill } from '@/api/skills'
 import { useDeleteSkill } from '@/hooks/useDeleteSkill'
 import { invalidateSkillCaches } from '@/lib/queryInvalidation'
 import { useI18n } from '@/lib/i18n'
@@ -16,9 +16,18 @@ import { showErrorToast } from '@/lib/error-toast'
 
 interface SkillsEditorProps {
   managedSkills?: SkillFileInfo[]
+  /**
+   * What the server said when it would not say.
+   *
+   * The list is where the refusal belongs: a person who was told "there are
+   * no skills" and then finds some is worse off than one who was told the
+   * truth. So the sentence is this layer's, and it goes where the skills
+   * would have gone.
+   */
+  skillsError?: Error | null
 }
 
-export function SkillsEditor({ managedSkills = [] }: SkillsEditorProps) {
+export function SkillsEditor({ managedSkills, skillsError = null }: SkillsEditorProps) {
   const { t } = useI18n()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [installDialogOpen, setInstallDialogOpen] = useState(false)
@@ -28,7 +37,7 @@ export function SkillsEditor({ managedSkills = [] }: SkillsEditorProps) {
   const queryClient = useQueryClient()
 
   const createMutation = useMutation({
-    mutationFn: (data: CreateSkillRequest) => settingsApi.createSkill(data),
+    mutationFn: (data: CreateSkillRequest) => createSkill(data),
     onSuccess: () => {
       invalidateSkillCaches(queryClient)
       toast.success(t('settingsPanels.skillsEditor.created'))
@@ -41,7 +50,7 @@ export function SkillsEditor({ managedSkills = [] }: SkillsEditorProps) {
 
   const updateMutation = useMutation({
     mutationFn: ({ name, scope, repoId, ...data }: UpdateSkillRequest & { name: string; scope: SkillScope; repoId?: number }) =>
-      settingsApi.updateSkill(name, scope, data, repoId),
+      updateSkill(name, scope, data, repoId),
     onSuccess: () => {
       invalidateSkillCaches(queryClient)
       toast.success(t('settingsPanels.skillsEditor.updated'))
@@ -89,7 +98,7 @@ export function SkillsEditor({ managedSkills = [] }: SkillsEditorProps) {
       <SkillLibraryList
         isLoading={false}
         data={managedSkills}
-        error={null}
+        error={skillsError}
         primaryAction={{ label: t('settingsPanels.skillsEditor.edit'), onClick: handleEdit }}
         rowActions={[{ label: t('settingsPanels.skillsEditor.delete'), onClick: setDeleteSkill, destructive: true }]}
         emptyTitle={t('settingsPanels.skillsEditor.emptyTitle')}

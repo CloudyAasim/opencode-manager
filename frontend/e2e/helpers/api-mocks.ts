@@ -321,6 +321,62 @@ export async function installApiMocks(page: Page, overrides: Partial<MockState> 
     })
   })
 
+  // The skills come from the layer now, in the layer's envelope: the listing
+  // is wrapped in the name of what it is - a bare array is a shape the client
+  // has to learn twice - and a skill that is not there is said by the one
+  // sentence that says it, which names the skill.
+  //
+  // The specific doors are registered first, because Playwright matches the
+  // last route that was registered, and a listing pattern would swallow them.
+  await page.route(/.*\/api\/bff\/skills\/install(\?.*)?$/, (route) =>
+    json(route, {
+      installed: {
+        skill: {
+          name: 'teach',
+          description: 'A teaching skill',
+          body: '## Teach',
+          scope: 'global',
+          location: '/skills/teach/SKILL.md',
+        },
+        overwritten: false,
+        sourceType: 'github',
+        filesInstalled: ['teach/SKILL.md'],
+      },
+      restartRequired: true,
+    }),
+  )
+  await page.route(/.*\/api\/bff\/skills\/[^/?]+(\?.*)?$/, (route) =>
+    json(route, {
+      skill: {
+        name: 'teach',
+        description: 'A teaching skill',
+        body: '## Teach',
+        scope: 'global',
+        location: '/skills/teach/SKILL.md',
+      },
+    }),
+  )
+  await page.route(/.*\/api\/bff\/skills(\?.*)?$/, (route) =>
+    json(route, {
+      skills: [
+        {
+          name: 'teach',
+          description: 'A teaching skill',
+          body: '## Teach',
+          scope: 'global',
+          location: '/skills/teach/SKILL.md',
+        },
+      ],
+    }),
+  )
+
+  // The manager's own door for the skills is closed. The client used to ask
+  // it directly, and a mock that quietly answered the old call would hide a
+  // client that went back to asking the manager.
+  await page.route(/.*\/api\/settings\/skills(\?.*)?$/, () => {
+    throw new Error('The client asked the manager for the skills; it must ask the layer instead')
+  })
+
   // The catalogue of models comes from the layer too, in the versioned
   // dialect: the providers, the models of each, and which of the providers
   // is ready to be used. The credentials stay on the other side of the line.

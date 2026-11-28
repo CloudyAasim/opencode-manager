@@ -106,7 +106,7 @@ describe('SkillService', () => {
         content: '## Body\n\nSome content',
       }])
 
-      const skill = await getSkill(mockDb, client, name, 'global')
+      const skill = await getSkill(mockDb, name, 'global', undefined, client)
 
       expect(skill.name).toBe(name)
       expect(skill.description).toBe('Test description')
@@ -191,7 +191,7 @@ describe('SkillService', () => {
         description: 'Second',
         body: 'Body',
         scope: 'global' as const,
-      })).rejects.toThrow('already exists')
+      })).rejects.toThrow('already known under')
     } finally {
       await deleteSkill(mockDb, name, 'global').catch(() => {})
     }
@@ -200,7 +200,7 @@ describe('SkillService', () => {
   test('throws error for missing skill', async () => {
     const { getSkill } = await import('../../src/services/skills')
     const client = createMockClient([])
-    await expect(getSkill(mockDb, client, 'nonexistent', 'global')).rejects.toThrow('not found')
+    await expect(getSkill(mockDb, 'nonexistent', 'global', undefined, client)).rejects.toThrow('is known under')
   })
 
   test('updates only changed fields, preserving body', async () => {
@@ -224,11 +224,11 @@ describe('SkillService', () => {
 
       const updated = await updateSkill(
         mockDb,
-        client,
         name,
         'global',
         { description: 'Updated description' },
         undefined,
+        client,
       )
 
       expect(updated.description).toBe('Updated description')
@@ -246,8 +246,8 @@ describe('SkillService', () => {
     const { updateSkill } = await import('../../src/services/skills')
     const client = createMockClient([])
     await expect(
-      updateSkill(mockDb, client, 'nonexistent', 'global', { description: 'Test' }, undefined),
-    ).rejects.toThrow('not found')
+      updateSkill(mockDb, 'nonexistent', 'global', { description: 'Test' }, undefined, client),
+    ).rejects.toThrow('is known under')
   })
 
   test('deletes skill directory', async () => {
@@ -263,12 +263,12 @@ describe('SkillService', () => {
     await deleteSkill(mockDb, name, 'global')
 
     const client = createMockClient([])
-    await expect(getSkill(mockDb, client, name, 'global')).rejects.toThrow('not found')
+    await expect(getSkill(mockDb, name, 'global', undefined, client)).rejects.toThrow('is known under')
   })
 
   test('throws error for missing skill on delete', async () => {
     const { deleteSkill } = await import('../../src/services/skills')
-    await expect(deleteSkill(mockDb, 'nonexistent', 'global')).rejects.toThrow('not found')
+    await expect(deleteSkill(mockDb, 'nonexistent', 'global')).rejects.toThrow('is known under')
   })
 
   test('lists global skills via opencode API', async () => {
@@ -296,7 +296,7 @@ describe('SkillService', () => {
         { name: name2, description: 'Test 2', location: created2.location, content: 'Body' },
       ])
 
-      const skills = await listManagedSkills(mockDb, client)
+      const skills = await listManagedSkills(mockDb, undefined, undefined, client)
       const createdSkills = skills.filter(s => [name1, name2].includes(s.name))
       expect(createdSkills.length).toBe(2)
       expect(createdSkills.map(s => s.name)).toEqual(
@@ -331,8 +331,8 @@ describe('SkillService', () => {
       '---\nname: project-helper\ndescription: Helps project work\n---\nUse repo context.',
     )
 
-    const repoSkills = await listManagedSkills(mockDb, createMockClient([]), repo.id)
-    const directorySkills = await listManagedSkills(mockDb, createMockClient([]), undefined, projectPath)
+    const repoSkills = await listManagedSkills(mockDb, repo.id, undefined, createMockClient([]))
+    const directorySkills = await listManagedSkills(mockDb, undefined, projectPath, createMockClient([]))
 
     for (const skills of [repoSkills, directorySkills]) {
       expect(skills).toContainEqual(expect.objectContaining({
@@ -374,7 +374,7 @@ Another section.`
         content: bodyWithHR,
       }])
 
-      const skill = await getSkill(mockDb, client, name, 'global')
+      const skill = await getSkill(mockDb, name, 'global', undefined, client)
       expect(skill).not.toBeNull()
       expect(skill.body).toContain('---')
       expect(skill.body).toContain('This is after a horizontal rule.')
@@ -387,7 +387,7 @@ Another section.`
   test('returns empty list when opencode API returns nothing', async () => {
     const { listManagedSkills } = await import('../../src/services/skills')
     const client = createMockClient([])
-    const skills = await listManagedSkills(mockDb, client)
+    const skills = await listManagedSkills(mockDb, undefined, undefined, client)
     expect(Array.isArray(skills)).toBe(true)
     expect(skills.length).toBe(0)
   })
@@ -402,7 +402,7 @@ Another section.`
         content: 'body',
       },
     ])
-    const skills = await listManagedSkills(mockDb, client)
+    const skills = await listManagedSkills(mockDb, undefined, undefined, client)
     expect(skills.length).toBe(0)
   })
 
@@ -488,7 +488,7 @@ Another section.`
           scope: 'global',
         }, [
           { relativePath: 'SKILL.md', content: Buffer.from(content) },
-        ])).rejects.toThrow('already exists')
+        ])).rejects.toThrow('already known under')
 
         const newContent = '---\nname: overwrite-test\ndescription: Test\n---\nReplaced'
         const second = await installSkillFromUploadedFiles(mockDb, {
@@ -685,7 +685,7 @@ Another section.`
           sourceType: 'github',
           url: 'https://github.com/user/repo/tree/main/my-skill',
           scope: 'global',
-        }, makeMockFetch())).rejects.toThrow('already exists')
+        }, makeMockFetch())).rejects.toThrow('already known under')
 
         const second = await installSkillFromGithubTree(mockDb, {
           sourceType: 'github',

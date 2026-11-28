@@ -79,6 +79,11 @@ vi.mock('../src/services/opencode-config-apply', async (importOriginal) => ({
 
 vi.mock('../src/services/skills', () => ({
   migrateGlobalSkills: vi.fn().mockResolvedValue(undefined),
+  // The manager tells the service how the agent is reloaded after an install.
+  // It is wired here, so the entrypoint has both of them; the mock has to
+  // carry both, or the entrypoint says it never heard of the first one.
+  setSkillReload: vi.fn(),
+  reloadAfterSkillInstall: vi.fn().mockResolvedValue(true),
 }))
 
 const sseAggregatorMock = vi.hoisted(() => ({

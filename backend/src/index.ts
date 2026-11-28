@@ -76,7 +76,7 @@ import { NotificationService } from './services/notification'
 import { ScheduleRunner, ScheduleService } from './services/schedules'
 import { CredentialProvider } from './services/credential-provider'
 import { ScheduleWorktreeManager } from './services/schedule-worktree'
-import { migrateGlobalSkills } from './services/skills'
+import { migrateGlobalSkills, reloadAfterSkillInstall, setSkillReload } from './services/skills'
 import { installAssistantWorkspace } from './services/assistant-mode'
 import { getOpenCodeImportStatus, syncOpenCodeImport } from './services/opencode-import'
 import { readOpenCodeConfigFile } from './services/opencode-config-file'
@@ -298,6 +298,14 @@ try {
 } catch (error) {
   logger.error('Could not prepare the agent supervisor; the agent will not be started', error)
 }
+
+// The agent caches the skills it has read, so a skill that was just written
+// is not there until the agent is told to look again. Telling it is the
+// manager's work - it owns the agent - and the layer the client talks to only
+// says whether a restart is still owed.
+setSkillReload((scope, repoId) =>
+  reloadAfterSkillInstall(db, openCodeClient, openCodeSupervisor, scope, repoId),
+)
 
 try {
   if (ENV.SERVER.NODE_ENV === 'production' && !ENV.AUTH.SECRET) {

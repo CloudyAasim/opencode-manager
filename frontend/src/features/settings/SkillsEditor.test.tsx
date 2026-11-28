@@ -10,8 +10,10 @@ import type { SkillFileInfo } from '@opencode-manager/shared'
 const mocks = vi.hoisted(() => ({
   installSkillFromGithub: vi.fn(),
   installSkillFromUpload: vi.fn(),
-  deleteSkill: vi.fn().mockResolvedValue({ success: true }),
-  listManagedSkills: vi.fn(),
+  deleteSkill: vi.fn().mockResolvedValue({ deleted: true, restartRequired: true }),
+  listSkills: vi.fn(),
+  createSkill: vi.fn(),
+  updateSkill: vi.fn(),
   listRepos: vi.fn().mockResolvedValue([]),
   toast: {
     success: vi.fn(),
@@ -19,13 +21,13 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('@/api/settings', () => ({
-  settingsApi: {
-    installSkillFromGithub: mocks.installSkillFromGithub,
-    installSkillFromUpload: mocks.installSkillFromUpload,
-    deleteSkill: mocks.deleteSkill,
-    listManagedSkills: mocks.listManagedSkills,
-  },
+vi.mock('@/api/skills', () => ({
+  installSkillFromGithub: mocks.installSkillFromGithub,
+  installSkillFromUpload: mocks.installSkillFromUpload,
+  deleteSkill: mocks.deleteSkill,
+  listSkills: mocks.listSkills,
+  createSkill: mocks.createSkill,
+  updateSkill: mocks.updateSkill,
 }))
 
 vi.mock('@/api/repos', () => ({
@@ -89,7 +91,6 @@ describe('SkillsEditor', () => {
 
     await waitFor(() => {
       expect(mocks.installSkillFromGithub).toHaveBeenCalledWith({
-        sourceType: 'github',
         url: 'https://github.com/mattpocock/skills/tree/main/skills/productivity/teach',
         scope: 'global',
       })
@@ -129,7 +130,7 @@ describe('SkillsEditor', () => {
   it('prompts overwrite after 409 conflict', async () => {
     mocks.installSkillFromGithub
       .mockRejectedValueOnce(
-        new FetchError('Skill "teach" already exists in global scope', 409)
+        new FetchError('A global skill is already known under "teach"', 409)
       )
       .mockResolvedValueOnce({
         skill: { name: 'teach', scope: 'global' },
@@ -162,12 +163,28 @@ describe('SkillsEditor', () => {
     await waitFor(() => {
       expect(mocks.installSkillFromGithub).toHaveBeenCalledTimes(2)
       expect(mocks.installSkillFromGithub).toHaveBeenLastCalledWith({
-        sourceType: 'github',
         url: 'https://github.com/mattpocock/skills/tree/main/skills/productivity/teach',
         scope: 'global',
         overwrite: true,
       })
     })
+  })
+
+  it('says what the server said when the listing was refused', async () => {
+    // The refusal used to be read as an empty list, so a person who was told
+    // "there are no skills" and then found some was worse off than one who
+    // was told the truth. The sentence is this layer's, and it goes where the
+    // skills would have gone.
+    render(
+      <SkillsEditor
+        managedSkills={undefined}
+        skillsError={new Error('No skills are known right now')}
+      />,
+      { wrapper: createWrapper() },
+    )
+
+    expect(await screen.findByText('No skills are known right now')).toBeInTheDocument()
+    expect(screen.queryByText('No skills found')).not.toBeInTheDocument()
   })
 
   it('delete dialog mentions bundled files', async () => {

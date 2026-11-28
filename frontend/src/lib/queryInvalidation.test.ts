@@ -141,9 +141,12 @@ describe('失效落在真东西上', () => {
   })
 
   it('技能那一族的名字是一个', () => {
-    expect(SKILLS_KEY_PREFIX).toEqual(['settings', 'skills'])
-    expect(skillsQueryKey(7, null)).toEqual(['settings', 'skills', 7])
-    expect(skillsQueryKey(7, '/repo')).toEqual(['settings', 'skills', 'directory', '/repo'])
+    // The key says what the data is, not which door it was asked of: the
+    // skills come from the layer the client talks to now, so the old
+    // `settings` prefix - a name for the manager's own door - is gone.
+    expect(SKILLS_KEY_PREFIX).toEqual(['skills'])
+    expect(skillsQueryKey(7, null)).toEqual(['skills', 7])
+    expect(skillsQueryKey(7, '/repo')).toEqual(['skills', 'directory', '/repo'])
   })
 })
 

@@ -102,16 +102,34 @@ export function serviceErrorToResponse(c: { json: (body: unknown, status: number
 }
 
 
+/**
+ * The skills family's refusals, in this layer's words.
+ *
+ * Every other family that came through here says "it is not there" in one
+ * sentence of its own, and that sentence lives in exactly one place - which
+ * is why a reader who meets two dialects on one page knows at once that
+ * something is wrong.
+ *
+ * These two arrived from the manager's own doors with the manager's own
+ * accent - a sentence about a skill and the scope it was looked for in - and
+ * a person who saw both on the same page was reading two dialects of one
+ * server.
+ *
+ * The scope is part of the sentence because a skill of the whole host and a
+ * skill of one project are not the same skill: a person who installed one and
+ * is looking for it in the other place deserves to be told which place was
+ * looked in.
+ */
 export class SkillNotFoundError extends NotFoundError {
   constructor(name: string, scope: string) {
-    super(`Skill "${name}" not found in ${scope} scope`)
+    super(`No ${scope} skill is known under "${name}"`)
     this.name = 'SkillNotFoundError'
   }
 }
 
 export class SkillAlreadyExistsError extends ConflictError {
   constructor(name: string, scope: string) {
-    super(`Skill "${name}" already exists in ${scope} scope`)
+    super(`A ${scope} skill is already known under "${name}"`)
     this.name = 'SkillAlreadyExistsError'
   }
 }
