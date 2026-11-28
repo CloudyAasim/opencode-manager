@@ -73,6 +73,11 @@ seventy-five, and it still gets seventy-five.
 | `POST` | `/api/bff/files/rename` | Moving a file | `BffFileMoveResponse` |
 | `POST` | `/api/bff/files/copy` | Copying a file | `BffFileMoveResponse` |
 | `GET` | `/api/bff/files/search` | The files that match a word | `BffFileSearchResponse` |
+| `GET` | `/api/bff/directory-files` | The files of one kind, in the configuration directory | `BffDirectoryFileListResponse` |
+| `GET` | `/api/bff/directory-files/content` | One of those files, and what is written in it | `BffDirectoryFileResponse` |
+| `PUT` | `/api/bff/directory-files` | Writing one of those files | `BffDirectoryFileSaveResponse` |
+| `DELETE` | `/api/bff/directory-files` | Taking one of those files away | `BffDirectoryFileDeleteResponse` |
+| `POST` | `/api/bff/directory-files/install` | Putting a folder of those files there | `BffDirectoryFileInstallResponse` |
 | `GET` | `/api/bff/mcp` | The tool servers the agent knows | `BffMcpServerListResponse` |
 | `POST` | `/api/bff/mcp` | Adding a tool server | `AcceptedResponse` |
 | `POST` | `/api/bff/mcp/:name/connect` | Starting a tool server | `AcceptedResponse` |
@@ -333,6 +338,54 @@ path that was **not named at all** is a question without a subject, and the
 door refuses it with `bad_request`. The doors that read a file - the bytes, the
 parts of a file, the moves, the copies - refuse an empty name too: "empty
 means the root" is a fact about the listing, not about deleting things.
+
+### The files of the configuration directory
+
+The commands and the agents that an agent reads are written down as markdown
+files next to the configuration, not inside the configuration document, so
+they are a family of their own. Where they sit is the manager's business -
+this layer is supposed to say the same thing to every backend - so it names
+them by what they are and not by where they are.
+
+The browser used to ask the manager for them itself, at
+`/api/settings/opencode-directory-files`, and those doors answered in the
+manager's own shape. So the browser knew two ways of hearing "no" about the
+same kind of thing, and the sentence it heard for a file that was not there
+was the manager's: "File not found", which says nothing about which file.
+
+So the family is here now, in one place, answering in one shape.
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /api/bff/directory-files?kind=<kind>` | `{ "files": [{ "kind", "name", "relativePath" }] }` |
+| `GET /api/bff/directory-files/content?kind=<kind>&relativePath=<path>` | `{ "file": { "kind", "name", "relativePath", "content" } }` |
+| `PUT /api/bff/directory-files` | `{ "file": { "kind", "name", "relativePath" }, "restartRequired": true }` |
+| `DELETE /api/bff/directory-files?kind=<kind>&relativePath=<path>` | `{ "deleted": true, "restartRequired": true }` |
+| `POST /api/bff/directory-files/install` | `{ "installed": { "kind", "filesInstalled" }, "restartRequired": true }` |
+
+Two things are named, and they are named separately: **which kind** of file
+(`agents` or `commands`), and **which file** inside it. A request that did not
+name the kind is refused with "Name which kind of files: agents or commands";
+a kind that is not one of the two is refused with "The kind must be agents or
+commands"; a request that did not name the file is refused with "Name the file
+to read", "to write" or "to remove". Not naming something and naming
+something wrong are two different facts, and one sentence that covered both
+would answer the wrong half of the question half the time.
+
+The path inside the kind's own directory is the service's to read: the layer
+hands it over as it was named and lets the service say what it means. "It is
+not there" is said by the error that means it, and it is the one sentence the
+whole server says it in - `No file is known under
+".config/opencode/commands/missing.md"` - and it names the file as the
+workspace has it, so a person who is told where to look can go and look.
+
+The upload is the one door that takes bytes in: a multipart form with a
+`kind`, a `fileManifest` and the files themselves. What it answers with is
+the list of what landed, under the name of what it is, so a person who
+uploaded a folder can see what arrived and which file did not.
+
+`restartRequired` says that the agent is not running the files that were just
+written down: they are on disk, and the agent has not read them again yet.
 
 ### The files that match a word
 
