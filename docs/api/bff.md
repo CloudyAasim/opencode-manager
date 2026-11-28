@@ -78,6 +78,12 @@ seventy-five, and it still gets seventy-five.
 | `PUT` | `/api/bff/directory-files` | Writing one of those files | `BffDirectoryFileSaveResponse` |
 | `DELETE` | `/api/bff/directory-files` | Taking one of those files away | `BffDirectoryFileDeleteResponse` |
 | `POST` | `/api/bff/directory-files/install` | Putting a folder of those files there | `BffDirectoryFileInstallResponse` |
+| `GET` | `/api/bff/skills` | The skills the manager knows | `BffSkillListResponse` |
+| `GET` | `/api/bff/skills/:name` | One of those skills | `BffSkillResponse` |
+| `POST` | `/api/bff/skills` | Writing a skill down | `BffSkillSaveResponse` |
+| `PUT` | `/api/bff/skills/:name` | Writing a skill down again | `BffSkillSaveResponse` |
+| `DELETE` | `/api/bff/skills/:name` | Taking a skill away | `BffSkillDeleteResponse` |
+| `POST` | `/api/bff/skills/install` | Putting a skill there | `BffSkillInstallResponse` |
 | `GET` | `/api/bff/mcp` | The tool servers the agent knows | `BffMcpServerListResponse` |
 | `POST` | `/api/bff/mcp` | Adding a tool server | `AcceptedResponse` |
 | `POST` | `/api/bff/mcp/:name/connect` | Starting a tool server | `AcceptedResponse` |
@@ -402,6 +408,83 @@ A file search is about a working directory, so one has to be named, and it has
 to be the caller's - a directory that is not yours is refused rather than
 searched. A search without a word is a bad request, not an empty list.
 
+### The skills
+
+A skill is a folder of instructions an agent reads when the work calls for
+it. The browser used to ask the manager for them itself, at six doors in the
+manager's own shape: a bare array for the listing, and a flat `{"error":
+"..."}` for everything that went wrong. So the browser knew two ways of
+hearing "no" about the same kind of thing, and the sentences it heard were
+the manager's.
+
+Worse, the status code was read out of the wording. The service already knew
+what had happened - it throws a typed error for "it is not there", for "it is
+already there", for "that repository is not there" - and the door threw that
+knowledge away and read the message instead, looking for a word that meant
+409 and a word that meant 404. A sentence that was reworded would have changed
+what the server said about it.
+
+So the family is here now, in one place, answering in one shape: the answers
+come back under the name of what they are, and the status comes from the kind
+of failure rather than from its wording.
+
+| Endpoint | Body | Answer |
+| --- | --- | --- |
+| `GET /api/bff/skills?repoId=<n>&directory=<path>` | - | `BffSkillListResponse` |
+| `GET /api/bff/skills/:name?scope=<scope>&repoId=<n>` | - | `BffSkillResponse` |
+| `POST /api/bff/skills` | `CreateSkillRequest` | `BffSkillSaveResponse` |
+| `PUT /api/bff/skills/:name?scope=<scope>&repoId=<n>` | `UpdateSkillRequest` | `BffSkillSaveResponse` |
+| `DELETE /api/bff/skills/:name?scope=<scope>&repoId=<n>` | - | `BffSkillDeleteResponse` |
+| `POST /api/bff/skills/install` | `InstallSkillFromGithubRequest`, or a multipart form | `BffSkillInstallResponse` |
+
+Two things are named, and they are named separately: **which scope** the
+skill is in (`global` or `project`), and **which skill** inside it. A request
+that did not name the scope is refused with "Name which scope: global or
+project"; a scope that is not one of the two is refused with "The scope must
+be global or project". Not naming something and naming something wrong are
+two different facts, and one sentence that covered both would answer the
+wrong half of the question half the time.
+
+A scope of `project` names a repository as well, and a repository that is not
+the caller's is refused rather than read - as is a directory that is not the
+caller's own.
+
+The failure says what kind it is, not how it was worded: a skill that is not
+there is a `404`, a skill that is already there is a `409`, and a request
+that could not be understood is a `400`.
+
+A skill that is not there is said the way the other families say it - once,
+by the error that means it - and it says which scope was looked in, because a
+skill of the whole host and a skill of one project are not the same skill:
+
+```json
+{ "error": { "code": "not_found", "message": "No global skill is known under \"deploy\"" } }
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `name` | `string` | The name the skill is known by |
+| `description` | `string` | The one line that says when the skill is for |
+| `body` | `string` | The instructions themselves |
+| `scope` | `"global" \| "project"` | Whether the skill is everybody's or one project's |
+| `location` | `string` | Where the skill sits on this host |
+| `repoId` | `number \| null` | Which project it belongs to, when it belongs to one |
+| `repoName` | `string \| null` | The name of that project |
+
+`location` is the manager's own fact rather than the layer's: it is useful to
+a person who wants to go and look, and it says nothing about how any backend
+stores a skill.
+
+The install is the one door that takes bytes in, or a place to fetch them
+from: a folder of markdown files picked in the browser, or a tree on a code
+host. What it answers with is the list of what landed, under the name of what
+it is, so a person who installed a skill can see what arrived and which file
+did not.
+
+`restartRequired` says that the agent is not running the skills that were
+just written down: they are on disk, and the agent has not read them again
+yet.
+
 ### The tool servers
 
 | Endpoint | Body | Answer |
@@ -698,6 +781,9 @@ in there too - expanded, but still keys - so it travels masked like the rest.
   caller's own roots is refused rather than read.
 - **A file that is not there.** Said once, by the error that means it, and it
   names the path that was asked for.
+- **A skill that is not yours.** A skill of one project belongs to that
+  project, so a repository that is not the caller's is refused rather than
+  read.
 
 A conversation that is not yours is answered exactly like one that does not
 exist: `404`, with the same words. A caller who may not have it should not be

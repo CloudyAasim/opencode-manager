@@ -48,15 +48,28 @@ Skills are managed per-repository through the Skills panel in the sidebar, or vi
 
 ### API Endpoints
 
-All endpoints are under `/api/settings/skills`.
+The web client asks the layer it talks to, not the manager's own doors. All of
+the family's endpoints are under `/api/bff/skills`.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/skills` | List all skills (optional `?repoId=` filter) |
-| `GET` | `/skills/:name` | Get a specific skill (requires `scope` query param, optional `repoId`) |
-| `POST` | `/skills` | Create a new skill |
-| `PUT` | `/skills/:name` | Update an existing skill (requires `scope` query param, optional `repoId`) |
-| `DELETE` | `/skills/:name` | Delete a skill (requires `scope` query param, optional `repoId`) |
+| `GET` | `/api/bff/skills` | List all skills (optional `?repoId=` and `?directory=` filters) |
+| `GET` | `/api/bff/skills/:name` | Get a specific skill (requires `scope` query param, optional `repoId`) |
+| `POST` | `/api/bff/skills` | Create a new skill |
+| `PUT` | `/api/bff/skills/:name` | Update an existing skill (requires `scope` query param, optional `repoId`) |
+| `DELETE` | `/api/bff/skills/:name` | Delete a skill (requires `scope` query param, optional `repoId`) |
+| `POST` | `/api/bff/skills/install` | Install a skill from a GitHub tree or an uploaded folder |
+
+The answers come back under the name of what they are - the listing is
+`{"skills": [...]}`, not a bare array - and a refusal comes back in the same
+envelope as the rest of the layer. The status comes from the kind of failure,
+not from the wording of the message: a skill that is not there is a `404`, a
+skill that is already there is a `409`.
+
+Two things are refused separately, because they are two different facts: a
+request that did not name the scope is refused with `Name which scope: global
+or project`, and a scope that is not one of the two is refused with `The
+scope must be global or project`.
 
 ### Create Request
 
