@@ -26,6 +26,7 @@ export const settingsPanels = {
     models: 'Models',
     configured_one: '{{count}} configured',
     configured_other: '{{count}} configured',
+    configuredUnknown: '? configured',
     hostImportTitle: 'Existing OpenCode Host Import',
     hostImportDescription:
       'Import your standalone OpenCode config and session state into this workspace, then restart the server so existing chats can reconnect.',
@@ -639,6 +640,7 @@ export const settingsPanels = {
   },
   directoryFiles: {
     uploadedFile: 'Uploaded file: {{path}}',
+    listingFailed: 'Could not list the directory files',
     file: 'File',
     edit: 'Edit',
     delete: 'Delete',

@@ -11,6 +11,7 @@ import { createBffWorkingModeRoutes } from './working-modes'
 import { createBffDefaultRoutes } from './defaults'
 import { createBffProviderRoutes } from './providers'
 import { createBffFileRoutes } from './files'
+import { createBffDirectoryFileRoutes } from './directory-files'
 import { createBffMcpRoutes } from './mcp'
 import { createBffProviderAuthRoutes } from './provider-auth'
 import { createBffConfigurationRoutes } from './config'
@@ -70,6 +71,7 @@ export function createBffRoutes(registry: ProviderRegistry, database: Database, 
   app.route('/defaults', createBffDefaultRoutes(registry, database))
   app.route('/providers', createBffProviderRoutes(registry, database))
   app.route('/files', createBffFileRoutes(registry, database))
+  app.route('/directory-files', createBffDirectoryFileRoutes())
   app.route('/mcp', createBffMcpRoutes(registry, database))
   app.route('/provider-auth', createBffProviderAuthRoutes(registry, options.afterAuthorization))
   app.route('/config', createBffConfigurationRoutes(registry, database))

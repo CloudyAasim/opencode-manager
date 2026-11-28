@@ -200,7 +200,7 @@ export function invalidateConfigCaches(
   queryClient.invalidateQueries({ queryKey: [...MCP_SERVERS_KEY] })
   queryClient.invalidateQueries({ queryKey: [...SKILLS_KEY_PREFIX] })
   queryClient.invalidateQueries({ queryKey: ['managed-skills'] })
-  queryClient.invalidateQueries({ queryKey: ['opencode-directory-files'] })
+  queryClient.invalidateQueries({ queryKey: ['directory-files'] })
   invalidateProviderCaches(queryClient)
 }
 

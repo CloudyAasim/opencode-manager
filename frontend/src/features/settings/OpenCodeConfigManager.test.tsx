@@ -13,7 +13,7 @@ const {
   mockGetActiveOpenCodeSessions,
   mockGetOpenCodeImportStatus,
   mockListManagedSkills,
-  mockListOpenCodeDirectoryFiles,
+  mockListDirectoryFiles,
   mockGetAgentsMd,
   mockAddServerAsync,
   healthState,
@@ -24,7 +24,7 @@ const {
   mockGetActiveOpenCodeSessions: vi.fn(),
   mockGetOpenCodeImportStatus: vi.fn(),
   mockListManagedSkills: vi.fn(),
-  mockListOpenCodeDirectoryFiles: vi.fn(),
+  mockListDirectoryFiles: vi.fn(),
   mockGetAgentsMd: vi.fn(),
   mockAddServerAsync: vi.fn(),
   healthState: { data: { opencode: 'healthy', opencodeRestartPending: false } as Record<string, unknown> },
@@ -72,11 +72,14 @@ vi.mock('@/api/settings', () => ({
     getActiveOpenCodeSessions: mockGetActiveOpenCodeSessions,
     getOpenCodeImportStatus: mockGetOpenCodeImportStatus,
     listManagedSkills: mockListManagedSkills,
-    listOpenCodeDirectoryFiles: mockListOpenCodeDirectoryFiles,
     getAgentsMd: mockGetAgentsMd,
     syncOpenCodeImport: vi.fn(),
     upgradeOpenCode: vi.fn(),
   },
+}))
+
+vi.mock('@/api/directory-files', () => ({
+  listDirectoryFiles: mockListDirectoryFiles,
 }))
 
 vi.mock('@/api/config', () => ({
@@ -121,7 +124,7 @@ describe('OpenCodeConfigManager', () => {
     mockGetOpenCodeImportStatus.mockResolvedValue({})
     mockGetAgentsMd.mockResolvedValue({ content: '# Agent Instructions' })
     mockListManagedSkills.mockResolvedValue([])
-    mockListOpenCodeDirectoryFiles.mockImplementation((kind: 'agents' | 'commands') => {
+    mockListDirectoryFiles.mockImplementation((kind: 'agents' | 'commands') => {
       if (kind === 'commands') return Promise.resolve([])
       return Promise.resolve([])
     })
@@ -132,7 +135,7 @@ describe('OpenCodeConfigManager', () => {
   })
 
   it('shows uploaded command and agent directory files in settings', async () => {
-    mockListOpenCodeDirectoryFiles.mockImplementation((kind: 'agents' | 'commands') => {
+    mockListDirectoryFiles.mockImplementation((kind: 'agents' | 'commands') => {
       if (kind === 'commands') return Promise.resolve([{ kind, name: 'deploy', relativePath: 'project/deploy.md' }])
       return Promise.resolve([{ kind, name: 'planner', relativePath: 'team/planner.md' }])
     })

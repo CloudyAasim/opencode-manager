@@ -1,29 +1,46 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { AlertCircle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { DialogTitleBar } from '@/components/ui/dialog-layout'
 import { DeleteDialog } from '@/components/ui/delete-dialog'
+import { PanelMessage } from '@/components/ui/panel-message'
 import { SettingsListRow } from '@/components/ui/settings-list'
-import { settingsApi } from '@/api/settings'
+import {
+  deleteDirectoryFile,
+  getDirectoryFile,
+  updateDirectoryFile,
+  type DirectoryFileInfo,
+  type DirectoryFileKind,
+} from '@/api/directory-files'
 import { invalidateConfigCaches } from '@/lib/queryInvalidation'
 import { useI18n } from '@/lib/i18n'
-import type { OpenCodeDirectoryFileInfo } from '@/api/types/settings'
 import { showErrorToast } from '@/lib/error-toast'
 
 interface DirectoryFilesListProps {
-  kind: 'agents' | 'commands'
-  files: OpenCodeDirectoryFileInfo[]
+  kind: DirectoryFileKind
+  files: DirectoryFileInfo[]
+  /**
+   * The refusal, when the listing could not be had.
+   *
+   * A listing that was refused is not a listing that was empty. So the
+   * files that are shown here are only shown when a listing really
+   * arrived - and when it did not, this is where the server's own sentence
+   * goes, in the place the files would have been. The title is a label;
+   * the sentence under it is the layer's.
+   */
+  error?: Error | null
 }
 
-export function DirectoryFilesList({ kind, files }: DirectoryFilesListProps) {
+export function DirectoryFilesList({ kind, files, error }: DirectoryFilesListProps) {
   const { t } = useI18n()
   const queryClient = useQueryClient()
-  const [editingFile, setEditingFile] = useState<OpenCodeDirectoryFileInfo | null>(null)
-  const [deletingFile, setDeletingFile] = useState<OpenCodeDirectoryFileInfo | null>(null)
+  const [editingFile, setEditingFile] = useState<DirectoryFileInfo | null>(null)
+  const [deletingFile, setDeletingFile] = useState<DirectoryFileInfo | null>(null)
   const [content, setContent] = useState('')
 
   const { isFetching: isLoadingContent } = useQuery({
@@ -31,7 +48,7 @@ export function DirectoryFilesList({ kind, files }: DirectoryFilesListProps) {
     queryFn: async () => {
       const path = editingFile?.relativePath
       if (!path) throw new Error('No file selected')
-      const result = await settingsApi.getOpenCodeDirectoryFile(kind, path)
+      const result = await getDirectoryFile(kind, path)
       setContent(result.content)
       return result
     },
@@ -44,7 +61,7 @@ export function DirectoryFilesList({ kind, files }: DirectoryFilesListProps) {
     mutationFn: () => {
       const path = editingFile?.relativePath
       if (!path) throw new Error('No file selected')
-      return settingsApi.updateOpenCodeDirectoryFile({ kind, relativePath: path, content })
+      return updateDirectoryFile({ kind, relativePath: path, content })
     },
     onSuccess: () => {
       invalidateConfigCaches(queryClient)
@@ -60,7 +77,7 @@ export function DirectoryFilesList({ kind, files }: DirectoryFilesListProps) {
     mutationFn: () => {
       const path = deletingFile?.relativePath
       if (!path) throw new Error('No file selected')
-      return settingsApi.deleteOpenCodeDirectoryFile(kind, path)
+      return deleteDirectoryFile(kind, path)
     },
     onSuccess: () => {
       invalidateConfigCaches(queryClient)
@@ -74,21 +91,32 @@ export function DirectoryFilesList({ kind, files }: DirectoryFilesListProps) {
 
   return (
     <>
-      {files.map((file) => {
-        const isNested = file.relativePath.includes('/')
-        return (
-          <SettingsListRow
-            key={`file:${file.relativePath}`}
-            title={<span title={file.relativePath}>{file.name}</span>}
-            description={isNested ? t('settingsPanels.directoryFiles.uploadedFile', { path: file.relativePath }) : undefined}
-            badges={<Badge variant="secondary" className="shrink-0">{t('settingsPanels.directoryFiles.file')}</Badge>}
-            onClick={() => setEditingFile(file)}
-            primaryAction={{ label: t('settingsPanels.directoryFiles.edit'), onClick: () => setEditingFile(file) }}
-            actions={[{ label: t('settingsPanels.directoryFiles.delete'), destructive: true, onClick: () => setDeletingFile(file) }]}
-            actionsLabel={t('settingsPanels.directoryFiles.actionsFor', { name: file.name })}
-          />
-        )
-      })}
+      {error ? (
+        <PanelMessage
+          tone="error"
+          size="sm"
+          icon={<AlertCircle />}
+          title={t('settingsPanels.directoryFiles.listingFailed')}
+          detail={error.message}
+          className="px-4 py-6"
+        />
+      ) : (
+        files.map((file) => {
+          const isNested = file.relativePath.includes('/')
+          return (
+            <SettingsListRow
+              key={`file:${file.relativePath}`}
+              title={<span title={file.relativePath}>{file.name}</span>}
+              description={isNested ? t('settingsPanels.directoryFiles.uploadedFile', { path: file.relativePath }) : undefined}
+              badges={<Badge variant="secondary" className="shrink-0">{t('settingsPanels.directoryFiles.file')}</Badge>}
+              onClick={() => setEditingFile(file)}
+              primaryAction={{ label: t('settingsPanels.directoryFiles.edit'), onClick: () => setEditingFile(file) }}
+              actions={[{ label: t('settingsPanels.directoryFiles.delete'), destructive: true, onClick: () => setDeletingFile(file) }]}
+              actionsLabel={t('settingsPanels.directoryFiles.actionsFor', { name: file.name })}
+            />
+          )
+        })
+      )}
 
       <Dialog open={!!editingFile} onOpenChange={(open) => !open && setEditingFile(null)}>
         <DialogContent height="tall" width="2xl" mobileFullscreen keyboardAware className="gap-0 sm:gap-4 flex flex-col pb-safe sm:pb-6">

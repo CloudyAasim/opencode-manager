@@ -300,6 +300,27 @@ export async function installApiMocks(page: Page, overrides: Partial<MockState> 
     json(route, { defaults: { model: null, workingMode: null } }),
   )
 
+  // The files of the opencode configuration directory come from the layer as
+  // well. The listing is wrapped in the name of what it is - a bare array is
+  // a shape the client has to learn twice - and a file that is not there is
+  // said by the one sentence that says it, which names the path.
+  await page.route(/.*\/api\/bff\/directory-files(\?.*)?$/, (route) => {
+    const kind = new URL(route.request().url()).searchParams.get('kind')
+    const files = kind === 'commands'
+      ? [{ kind: 'commands', name: 'deploy', relativePath: 'project/deploy.md' }]
+      : []
+    return json(route, { files })
+  })
+  await page.route(/.*\/api\/bff\/directory-files\/content(\?.*)?$/, (route) => {
+    const relativePath = new URL(route.request().url()).searchParams.get('relativePath') ?? ''
+    if (!relativePath.endsWith('.md')) {
+      return json(route, { error: { code: 'not_found', message: `No file is known under "${relativePath}"` } }, 404)
+    }
+    return json(route, {
+      file: { kind: 'commands', name: 'deploy', relativePath, content: '# deploy\n' },
+    })
+  })
+
   // The catalogue of models comes from the layer too, in the versioned
   // dialect: the providers, the models of each, and which of the providers
   // is ready to be used. The credentials stay on the other side of the line.

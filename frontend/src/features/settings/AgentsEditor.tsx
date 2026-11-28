@@ -8,7 +8,7 @@ import { AgentDialog } from './AgentDialog'
 import { UploadFolderButton } from './UploadFolderButton'
 import { DirectoryFilesList } from './DirectoryFilesList'
 import { useI18n } from '@/lib/i18n'
-import type { OpenCodeDirectoryFileInfo } from '@/api/types/settings'
+import type { DirectoryFileInfo } from '@/api/directory-files'
 
 interface Agent {
   prompt?: string
@@ -30,11 +30,20 @@ interface Agent {
 
 interface AgentsEditorProps {
   agents: Record<string, Agent>
-  directoryAgents?: OpenCodeDirectoryFileInfo[]
+  directoryAgents?: DirectoryFileInfo[]
+  /**
+   * The refusal, when the listing of the directory files could not be had.
+   *
+   * It is here so that "no agents" is only ever said about a listing that
+   * really was empty - a listing that was refused says nothing about how
+   * many agents there are, so the empty state would be a claim the client
+   * cannot make.
+   */
+  directoryFilesError?: Error | null
   onChange: (agents: Record<string, Agent>) => void
 }
 
-export function AgentsEditor({ agents, directoryAgents = [], onChange }: AgentsEditorProps) {
+export function AgentsEditor({ agents, directoryAgents = [], directoryFilesError, onChange }: AgentsEditorProps) {
   const { t } = useI18n()
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [editingAgent, setEditingAgent] = useState<{ name: string; agent: Agent } | null>(null)
@@ -87,7 +96,7 @@ export function AgentsEditor({ agents, directoryAgents = [], onChange }: AgentsE
       </div>
 
       <SettingsList
-        isEmpty={!hasAgents}
+        isEmpty={!hasAgents && !directoryFilesError}
         emptyTitle={t('settingsPanels.agentsEditor.emptyTitle')}
         emptyHint={t('settingsPanels.agentsEditor.emptyHint')}
         maxHeightClassName="max-h-[calc(100dvh-300px)] sm:max-h-[420px]"
@@ -109,7 +118,7 @@ export function AgentsEditor({ agents, directoryAgents = [], onChange }: AgentsE
             actionsLabel={t('settingsPanels.agentsEditor.actionsFor', { name })}
           />
         ))}
-        <DirectoryFilesList kind="agents" files={directoryAgents} />
+        <DirectoryFilesList kind="agents" files={directoryAgents} error={directoryFilesError} />
       </SettingsList>
 
       <AgentDialog

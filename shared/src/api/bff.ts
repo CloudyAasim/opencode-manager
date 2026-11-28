@@ -423,3 +423,102 @@ export type BffConfigurationUpdateRequest = z.infer<
   typeof BffConfigurationUpdateRequestSchema
 >
 
+/**
+ * The kind of file that lives in the configuration directory.
+ *
+ * The commands and the agents that an agent reads are written down as
+ * markdown files next to the configuration, not inside it - so they are a
+ * family of their own, with a listing, a file, a rewrite, a removal and an
+ * upload.
+ *
+ * The kind is part of what the client names, because the files of one kind
+ * are not the files of another: the commands live under `commands` and the
+ * agents under `agents`, and a client that mixed the two up would be
+ * writing the wrong file.
+ */
+export const DirectoryFileKindSchema = z.enum(['agents', 'commands'])
+export type DirectoryFileKind = z.infer<typeof DirectoryFileKindSchema>
+
+/**
+ * One of those files, as the layer names it.
+ *
+ * `relativePath` is the path inside the kind's own directory, which is where
+ * the file lives: `git/commit.md` is a command that sits in a folder called
+ * `git`, and the name is the file's own name without the `.md`.
+ */
+export const BffDirectoryFileSchema = z.object({
+  kind: DirectoryFileKindSchema,
+  name: z.string(),
+  relativePath: z.string(),
+})
+export type BffDirectoryFile = z.infer<typeof BffDirectoryFileSchema>
+
+/**
+ * The files of one kind.
+ *
+ * It comes back under the name of what it is, like everything else in this
+ * layer: a listing that is a bare array is a shape the client has to learn
+ * twice - once here and once wherever else a list of things comes back.
+ */
+export const BffDirectoryFileListResponseSchema = z.object({
+  files: z.array(BffDirectoryFileSchema),
+})
+export type BffDirectoryFileListResponse = z.infer<
+  typeof BffDirectoryFileListResponseSchema
+>
+
+/**
+ * One of those files, with what is written in it.
+ */
+export const BffDirectoryFileResponseSchema = z.object({
+  file: BffDirectoryFileSchema.extend({ content: z.string() }),
+})
+export type BffDirectoryFileResponse = z.infer<
+  typeof BffDirectoryFileResponseSchema
+>
+
+/**
+ * A file that has been written.
+ *
+ * `restartRequired` says that the agent is not running the file that was
+ * just written down: it is on disk, and the agent has not read it again yet.
+ */
+export const BffDirectoryFileSaveResponseSchema = z.object({
+  file: BffDirectoryFileSchema,
+  restartRequired: z.boolean(),
+})
+export type BffDirectoryFileSaveResponse = z.infer<
+  typeof BffDirectoryFileSaveResponseSchema
+>
+
+/**
+ * A file that is no longer there.
+ *
+ * It says so plainly, and it does not name the file: the client named it
+ * when it asked for it to be removed.
+ */
+export const BffDirectoryFileDeleteResponseSchema = z.object({
+  deleted: z.literal(true),
+  restartRequired: z.boolean(),
+})
+export type BffDirectoryFileDeleteResponse = z.infer<
+  typeof BffDirectoryFileDeleteResponseSchema
+>
+
+/**
+ * Files that have been put there.
+ *
+ * The names are the ones they were written under, because a person who
+ * uploaded a folder wants to know what landed - and which file did not.
+ */
+export const BffDirectoryFileInstallResponseSchema = z.object({
+  installed: z.object({
+    kind: DirectoryFileKindSchema,
+    filesInstalled: z.array(z.string()),
+  }),
+  restartRequired: z.boolean(),
+})
+export type BffDirectoryFileInstallResponse = z.infer<
+  typeof BffDirectoryFileInstallResponseSchema
+>
+

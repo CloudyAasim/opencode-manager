@@ -4,12 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, it, expect, vi } from 'vitest'
 import { DirectoryFilesList } from './DirectoryFilesList'
 
-vi.mock('@/api/settings', () => ({
-  settingsApi: {
-    getOpenCodeDirectoryFile: vi.fn().mockResolvedValue({ content: '# file' }),
-    updateOpenCodeDirectoryFile: vi.fn().mockResolvedValue(undefined),
-    deleteOpenCodeDirectoryFile: vi.fn().mockResolvedValue(undefined),
-  },
+vi.mock('@/api/directory-files', () => ({
+  getDirectoryFile: vi.fn().mockResolvedValue({ content: '# file' }),
+  updateDirectoryFile: vi.fn().mockResolvedValue(undefined),
+  deleteDirectoryFile: vi.fn().mockResolvedValue(undefined),
 }))
 
 describe('DirectoryFilesList', () => {

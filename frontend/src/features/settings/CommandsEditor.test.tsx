@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CommandsEditor } from './CommandsEditor'
 
 const mocks = vi.hoisted(() => ({
-  installOpenCodeDirectoryFiles: vi.fn(),
+  installDirectoryFiles: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
 }))
@@ -15,10 +15,8 @@ vi.mock('./CommandDialog', () => ({
     open ? <div data-testid="command-dialog">{editingCommand ? 'Edit Command' : 'Create Command'}</div> : null,
 }))
 
-vi.mock('@/api/settings', () => ({
-  settingsApi: {
-    installOpenCodeDirectoryFiles: mocks.installOpenCodeDirectoryFiles,
-  },
+vi.mock('@/api/directory-files', () => ({
+  installDirectoryFiles: mocks.installDirectoryFiles,
 }))
 
 vi.mock('sonner', () => ({
@@ -50,7 +48,10 @@ const mockCommands = {
 describe('CommandsEditor', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.installOpenCodeDirectoryFiles.mockResolvedValue({ kind: 'commands', filesInstalled: ['git/commit.md'] })
+    mocks.installDirectoryFiles.mockResolvedValue({
+      installed: { kind: 'commands', filesInstalled: ['git/commit.md'] },
+      restartRequired: true,
+    })
   })
 
   it('renders empty state when no commands configured', () => {
@@ -152,7 +153,7 @@ describe('CommandsEditor', () => {
     fireEvent.change(input, { target: { files: [markdownFile, systemFile] } })
 
     await waitFor(() => {
-      expect(mocks.installOpenCodeDirectoryFiles).toHaveBeenCalledWith({ kind: 'commands', files: [markdownFile] })
+      expect(mocks.installDirectoryFiles).toHaveBeenCalledWith({ kind: 'commands', files: [markdownFile] })
     })
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Uploaded 1 command file')
   })
@@ -167,7 +168,7 @@ describe('CommandsEditor', () => {
 
     fireEvent.change(input, { target: { files: [systemFile] } })
 
-    expect(mocks.installOpenCodeDirectoryFiles).not.toHaveBeenCalled()
+    expect(mocks.installDirectoryFiles).not.toHaveBeenCalled()
     expect(mocks.toastError).toHaveBeenCalledWith('No markdown commands files found')
   })
 })

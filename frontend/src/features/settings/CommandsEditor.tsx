@@ -8,7 +8,7 @@ import { CommandDialog } from './CommandDialog'
 import { UploadFolderButton } from './UploadFolderButton'
 import { DirectoryFilesList } from './DirectoryFilesList'
 import { useI18n } from '@/lib/i18n'
-import type { OpenCodeDirectoryFileInfo } from '@/api/types/settings'
+import type { DirectoryFileInfo } from '@/api/directory-files'
 
 interface Command {
   template: string
@@ -21,11 +21,20 @@ interface Command {
 
 interface CommandsEditorProps {
   commands: Record<string, Command>
-  directoryCommands?: OpenCodeDirectoryFileInfo[]
+  directoryCommands?: DirectoryFileInfo[]
+  /**
+   * The refusal, when the listing of the directory files could not be had.
+   *
+   * It is here so that "no commands" is only ever said about a listing
+   * that really was empty - a listing that was refused says nothing about
+   * how many commands there are, so the empty state would be a claim the
+   * client cannot make.
+   */
+  directoryFilesError?: Error | null
   onChange: (commands: Record<string, Command>) => void
 }
 
-export function CommandsEditor({ commands, directoryCommands = [], onChange }: CommandsEditorProps) {
+export function CommandsEditor({ commands, directoryCommands = [], directoryFilesError, onChange }: CommandsEditorProps) {
   const { t } = useI18n()
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [editingCommand, setEditingCommand] = useState<{ name: string; command: Command } | null>(null)
@@ -78,7 +87,7 @@ export function CommandsEditor({ commands, directoryCommands = [], onChange }: C
       </div>
 
       <SettingsList
-        isEmpty={!hasCommands}
+        isEmpty={!hasCommands && !directoryFilesError}
         emptyTitle={t('settingsPanels.commandsEditor.emptyTitle')}
         emptyHint={t('settingsPanels.commandsEditor.emptyHint')}
         maxHeightClassName="max-h-[calc(100dvh-300px)] sm:max-h-[420px]"
@@ -97,7 +106,7 @@ export function CommandsEditor({ commands, directoryCommands = [], onChange }: C
             actionsLabel={t('settingsPanels.commandsEditor.actionsFor', { name })}
           />
         ))}
-        <DirectoryFilesList kind="commands" files={directoryCommands} />
+        <DirectoryFilesList kind="commands" files={directoryCommands} error={directoryFilesError} />
       </SettingsList>
 
       <CommandDialog

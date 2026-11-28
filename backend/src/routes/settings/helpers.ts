@@ -1,12 +1,9 @@
-import { z } from 'zod'
 import { existsSync } from 'fs'
 import { resolve, dirname } from 'path'
-import type { Context } from 'hono'
 import type { OpenCodeSupervisor } from '../../services/opencode-supervisor'
 import { logger } from '../../utils/logger'
 import { ValidationError } from '../../utils/errors'
 import { restartOpenCode } from '../../services/opencode-restart'
-import { parseUploadManifest } from '../upload-utils'
 import type { Database } from 'bun:sqlite'
 import type { OpenCodeClient } from '../../services/opencode/client'
 import { getRepoById } from '../../db/queries'
@@ -84,43 +81,12 @@ export async function reloadAfterSkillInstall(
   return true
 }
 
-export const OPENCODE_DIRECTORY_UPLOAD_ERROR_STATUS: ReadonlyArray<readonly [string, 400]> = [
-  ['No markdown', 400],
-  ['Path must be relative', 400],
-  ['Path must not contain', 400],
-  ['Path must reference', 400],
-  ['escapes', 400],
-  ['Missing upload file', 400],
-  ['not a valid file', 400],
-]
-
 export function matchErrorStatus<T extends number>(
   table: ReadonlyArray<readonly [string, T]>,
   error: Error,
 ): T | null {
   const match = table.find(([needle]) => error.message.includes(needle))
   return match ? match[1] : null
-}
-
-export function handleOpenCodeDirectoryFileError(c: Context, error: unknown, operation: string) {
-  logger.error(`Failed to ${operation} OpenCode directory file:`, error)
-
-  if (error instanceof z.ZodError) {
-    return c.json({ error: 'Invalid request', details: error.issues }, 400)
-  }
-
-  if (error instanceof Error) {
-    if ('code' in error && error.code === 'ENOENT') {
-      return c.json({ error: 'File not found' }, 404)
-    }
-
-    const status = matchErrorStatus(OPENCODE_DIRECTORY_UPLOAD_ERROR_STATUS, error)
-    if (status) {
-      return c.json({ error: error.message }, status)
-    }
-  }
-
-  return c.json({ error: `Failed to ${operation} OpenCode directory file` }, 500)
 }
 
 export const SKILL_INSTALL_ERROR_STATUS: ReadonlyArray<readonly [string, 400 | 404 | 409]> = [
@@ -151,9 +117,5 @@ export function parseBooleanFormValue(value: unknown): boolean | undefined {
   if (value === true || value === 'true') return true
   if (value === false || value === 'false') return false
   return undefined
-}
-
-export function getMarkdownUploadManifest(manifest: ReturnType<typeof parseUploadManifest>) {
-  return manifest.filter(entry => entry.relativePath.toLowerCase().endsWith('.md'))
 }
 

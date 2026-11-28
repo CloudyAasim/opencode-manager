@@ -3,12 +3,9 @@ import { z } from 'zod'
 import { writeFileContent, readFileContent, fileExists } from '../../services/file-operations'
 import { getAgentsMdPath } from '@opencode-manager/shared/config/env'
 import { logger } from '../../utils/logger'
-import { opencodeServerManager } from '../../services/opencode-single-server'
 import { restartOpenCode } from '../../services/opencode-restart'
 import { DEFAULT_AGENTS_MD } from '../../constants'
 import { listManagedSkills } from '../../services/skills'
-import { installOpenCodeDirectoryFiles, listOpenCodeDirectoryFiles, getOpenCodeDirectoryFile, updateOpenCodeDirectoryFile, deleteOpenCodeDirectoryFile } from '../../services/opencode-directory-files'
-import { parseUploadManifest, readUploadedManifestFiles, UploadValidationError } from '../upload-utils'
 import type { SettingsRouteContext } from './context'
 import * as helpers from './helpers'
 import { CreateCustomCommandSchema, UpdateCustomCommandSchema } from '@opencode-manager/shared/schemas'
@@ -188,109 +185,6 @@ export function createConfigEditorRoutes(ctx: SettingsRouteContext) {
     } catch (error) {
       logger.error('Failed to list skills:', error)
       return c.json({ error: 'Failed to list skills' }, 500)
-    }
-  })
-
-  app.post('/opencode-directory-files/install', async (c) => {
-    try {
-      const contentType = c.req.header('content-type') || ''
-      if (!contentType.includes('multipart/form-data')) {
-        return c.json({ error: 'Unsupported content type. Use multipart/form-data' }, 400)
-      }
-
-      const formData = await c.req.parseBody({ all: true })
-      const kind = z.enum(['agents', 'commands']).parse(formData['kind'])
-
-      const manifest = parseUploadManifest(formData['fileManifest'])
-      const markdownManifest = helpers.getMarkdownUploadManifest(manifest)
-      if (markdownManifest.length === 0) {
-        return c.json({ error: `No markdown ${kind} files found` }, 400)
-      }
-
-      const files = await readUploadedManifestFiles(formData, markdownManifest)
-
-      const result = await installOpenCodeDirectoryFiles(kind, files)
-      opencodeServerManager.markRestartPending()
-
-      return c.json({ ...result, restartRequired: true })
-    } catch (error) {
-      logger.error('Failed to install OpenCode directory files:', error)
-
-      if (error instanceof UploadValidationError) {
-        return c.json({ error: error.message }, 400)
-      }
-
-      if (error instanceof z.ZodError) {
-        return c.json({ error: 'Invalid upload data', details: error.issues }, 400)
-      }
-
-      if (error instanceof Error) {
-        const status = helpers.matchErrorStatus(helpers.OPENCODE_DIRECTORY_UPLOAD_ERROR_STATUS, error)
-        if (status) {
-          return c.json({ error: error.message }, status)
-        }
-      }
-
-      return c.json({ error: 'Failed to install OpenCode directory files' }, 500)
-    }
-  })
-
-  app.get('/opencode-directory-files', async (c) => {
-    try {
-      const kind = z.enum(['agents', 'commands']).parse(c.req.query('kind'))
-      return c.json(await listOpenCodeDirectoryFiles(kind))
-    } catch (error) {
-      logger.error('Failed to list OpenCode directory files:', error)
-
-      if (error instanceof z.ZodError) {
-        return c.json({ error: 'Invalid file kind', details: error.issues }, 400)
-      }
-
-      return c.json({ error: 'Failed to list OpenCode directory files' }, 500)
-    }
-  })
-
-  app.get('/opencode-directory-files/content', async (c) => {
-    try {
-      const kind = z.enum(['agents', 'commands']).parse(c.req.query('kind'))
-      const relativePath = z.string().min(1).parse(c.req.query('relativePath'))
-      return c.json(await getOpenCodeDirectoryFile(kind, relativePath))
-    } catch (error) {
-      return helpers.handleOpenCodeDirectoryFileError(c, error, 'read')
-    }
-  })
-
-  app.put('/opencode-directory-files', async (c) => {
-    try {
-      const body = await c.req.json()
-      const { kind, relativePath, content } = z
-        .object({
-          kind: z.enum(['agents', 'commands']),
-          relativePath: z.string().min(1),
-          content: z.string(),
-        })
-        .parse(body)
-
-      const result = await updateOpenCodeDirectoryFile(kind, relativePath, content)
-      opencodeServerManager.markRestartPending()
-
-      return c.json({ ...result, restartRequired: true })
-    } catch (error) {
-      return helpers.handleOpenCodeDirectoryFileError(c, error, 'update')
-    }
-  })
-
-  app.delete('/opencode-directory-files', async (c) => {
-    try {
-      const kind = z.enum(['agents', 'commands']).parse(c.req.query('kind'))
-      const relativePath = z.string().min(1).parse(c.req.query('relativePath'))
-
-      await deleteOpenCodeDirectoryFile(kind, relativePath)
-      opencodeServerManager.markRestartPending()
-
-      return c.json({ kind, relativePath, restartRequired: true })
-    } catch (error) {
-      return helpers.handleOpenCodeDirectoryFileError(c, error, 'delete')
     }
   })
 

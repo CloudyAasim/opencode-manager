@@ -26,6 +26,7 @@ export const settingsPanels = {
     models: '模型',
     configured_one: '已配置 {{count}} 个',
     configured_other: '已配置 {{count}} 个',
+    configuredUnknown: '已配置 ? 个',
     hostImportTitle: '导入现有的 OpenCode 主机数据',
     hostImportDescription:
       '将独立的 OpenCode 配置和会话状态导入到此工作区，然后重启服务器，以便现有聊天可以重新连接。',
@@ -618,6 +619,7 @@ export const settingsPanels = {
   },
   directoryFiles: {
     uploadedFile: '已上传文件：{{path}}',
+    listingFailed: '无法列出目录文件',
     file: '文件',
     edit: '编辑',
     delete: '删除',

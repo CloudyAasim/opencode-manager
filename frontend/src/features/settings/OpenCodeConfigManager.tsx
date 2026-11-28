@@ -18,6 +18,7 @@ import { OpenCodeModelsEditor, type ConfigProvider } from './OpenCodeModelsEdito
 import { scrollSectionIntoView } from '@/lib/settingsScroll'
 import { VersionSelectDialog } from './VersionSelectDialog'
 import { settingsApi } from '@/api/settings'
+import { listDirectoryFiles } from '@/api/directory-files'
 import { configApi } from '@/api/config'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useServerHealth } from '@/hooks/useServerHealth'
@@ -125,15 +126,24 @@ export function OpenCodeConfigManager() {
     staleTime: 30 * 1000,
   })
 
-  const { data: directoryCommands = [] } = useQuery({
-    queryKey: ['opencode-directory-files', 'commands'],
-    queryFn: () => settingsApi.listOpenCodeDirectoryFiles('commands'),
+  /**
+   * The files that live in the opencode configuration directory.
+   *
+   * The listing used to be read as `[]` when it could not be had, which
+   * made a refusal look like an empty directory - and the count in the
+   * header quietly got smaller, so the person walked away believing there
+   * were fewer commands than there are. So the refusal is kept: it is
+   * carried down to the list, and the count says it does not know.
+   */
+  const { data: directoryCommands, error: directoryCommandsError } = useQuery({
+    queryKey: ['directory-files', 'commands'],
+    queryFn: () => listDirectoryFiles('commands'),
     staleTime: 30 * 1000,
   })
 
-  const { data: directoryAgents = [] } = useQuery({
-    queryKey: ['opencode-directory-files', 'agents'],
-    queryFn: () => settingsApi.listOpenCodeDirectoryFiles('agents'),
+  const { data: directoryAgents, error: directoryAgentsError } = useQuery({
+    queryKey: ['directory-files', 'agents'],
+    queryFn: () => listDirectoryFiles('agents'),
     staleTime: 30 * 1000,
   })
 
@@ -380,7 +390,9 @@ export function OpenCodeConfigManager() {
                 <div className="flex min-w-0 items-center gap-3">
                   <h4 className={SECTION_TITLE_CLASS}>{t('settingsPanels.configManager.commands')}</h4>
                   <span className={SECTION_META_CLASS}>
-                    {t('settingsPanels.configManager.configured', { count: Object.keys((config.content.command as Record<string, Command> | undefined) ?? {}).length + directoryCommands.length })}
+                    {directoryCommandsError
+                      ? t('settingsPanels.configManager.configuredUnknown')
+                      : t('settingsPanels.configManager.configured', { count: Object.keys((config.content.command as Record<string, Command> | undefined) ?? {}).length + (directoryCommands?.length ?? 0) })}
                   </span>
                 </div>
                 <ChevronDown className={cn(SECTION_CHEVRON_CLASS, expandedSections.commands && 'rotate-180')} />
@@ -391,7 +403,8 @@ export function OpenCodeConfigManager() {
               >
                 <CommandsEditor
                   commands={(config.content.command as Record<string, Command> | undefined) ?? {}}
-                  directoryCommands={directoryCommands}
+                  directoryCommands={directoryCommands ?? []}
+                  directoryFilesError={directoryCommandsError}
                   onChange={(commands) => {
                     updateConfigContentSafely({
                       ...config.content,
@@ -414,7 +427,9 @@ export function OpenCodeConfigManager() {
                 <div className="flex min-w-0 items-center gap-3">
                   <h4 className={SECTION_TITLE_CLASS}>{t('settingsPanels.configManager.agents')}</h4>
                   <span className={SECTION_META_CLASS}>
-                    {t('settingsPanels.configManager.configured', { count: Object.keys((config.content.agent as Record<string, Agent> | undefined) ?? {}).length + directoryAgents.length })}
+                    {directoryAgentsError
+                      ? t('settingsPanels.configManager.configuredUnknown')
+                      : t('settingsPanels.configManager.configured', { count: Object.keys((config.content.agent as Record<string, Agent> | undefined) ?? {}).length + (directoryAgents?.length ?? 0) })}
                   </span>
                 </div>
                 <ChevronDown className={cn(SECTION_CHEVRON_CLASS, expandedSections.agents && 'rotate-180')} />
@@ -425,7 +440,8 @@ export function OpenCodeConfigManager() {
               >
                 <AgentsEditor
                   agents={(config.content.agent as Record<string, Agent> | undefined) ?? {}}
-                  directoryAgents={directoryAgents}
+                  directoryAgents={directoryAgents ?? []}
+                  directoryFilesError={directoryAgentsError}
                   onChange={(agents) => {
                     updateConfigContentSafely({
                       ...config.content,

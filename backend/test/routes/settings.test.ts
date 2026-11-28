@@ -110,28 +110,6 @@ vi.mock('../../src/services/skills', () => ({
   installSkillFromUploadedFiles: mockInstallSkillFromUploadedFiles,
 }))
 
-const {
-  mockInstallOpenCodeDirectoryFiles,
-  mockListOpenCodeDirectoryFiles,
-  mockGetOpenCodeDirectoryFile,
-  mockUpdateOpenCodeDirectoryFile,
-  mockDeleteOpenCodeDirectoryFile,
-} = vi.hoisted(() => ({
-  mockInstallOpenCodeDirectoryFiles: vi.fn(),
-  mockListOpenCodeDirectoryFiles: vi.fn(),
-  mockGetOpenCodeDirectoryFile: vi.fn(),
-  mockUpdateOpenCodeDirectoryFile: vi.fn(),
-  mockDeleteOpenCodeDirectoryFile: vi.fn(),
-}))
-
-vi.mock('../../src/services/opencode-directory-files', () => ({
-  installOpenCodeDirectoryFiles: mockInstallOpenCodeDirectoryFiles,
-  listOpenCodeDirectoryFiles: mockListOpenCodeDirectoryFiles,
-  getOpenCodeDirectoryFile: mockGetOpenCodeDirectoryFile,
-  updateOpenCodeDirectoryFile: mockUpdateOpenCodeDirectoryFile,
-  deleteOpenCodeDirectoryFile: mockDeleteOpenCodeDirectoryFile,
-}))
-
 const { mockDiscoverModelsCached } = vi.hoisted(() => ({
   mockDiscoverModelsCached: vi.fn(),
 }))
@@ -1317,11 +1295,6 @@ describe('Settings Routes - versions, directory files, skills, MCP and maintenan
     mockDeleteSkill.mockReset()
     mockInstallSkillFromGithubTree.mockReset()
     mockInstallSkillFromUploadedFiles.mockReset()
-    mockInstallOpenCodeDirectoryFiles.mockReset()
-    mockListOpenCodeDirectoryFiles.mockReset()
-    mockGetOpenCodeDirectoryFile.mockReset()
-    mockUpdateOpenCodeDirectoryFile.mockReset()
-    mockDeleteOpenCodeDirectoryFile.mockReset()
     mockDiscoverModelsCached.mockReset()
     mockValidateSSHPrivateKey.mockReset()
 
@@ -1435,148 +1408,6 @@ describe('Settings Routes - versions, directory files, skills, MCP and maintenan
       expect(res.status).toBe(500)
       expect(json.recovered).toBe(false)
       expect(json.newVersion).toBe('1.2.27')
-    })
-  })
-
-  describe('OpenCode directory file routes', () => {
-    it('lists directory files by kind', async () => {
-      mockListOpenCodeDirectoryFiles.mockResolvedValue([
-        { kind: 'agents', name: 'assistant', relativePath: 'assistant.md' },
-      ])
-
-      const res = await app.request(new Request('http://localhost/opencode-directory-files?kind=agents'))
-
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual([
-        { kind: 'agents', name: 'assistant', relativePath: 'assistant.md' },
-      ])
-      expect(mockListOpenCodeDirectoryFiles).toHaveBeenCalledWith('agents')
-    })
-
-    it('returns 400 when the directory file kind is invalid', async () => {
-      const res = await app.request(new Request('http://localhost/opencode-directory-files?kind=unknown'))
-
-      expect(res.status).toBe(400)
-    })
-
-    it('returns a directory file and its content', async () => {
-      mockGetOpenCodeDirectoryFile.mockResolvedValue({
-        kind: 'commands',
-        name: 'review',
-        relativePath: 'review.md',
-        content: 'Review the changes',
-      })
-
-      const res = await app.request(new Request('http://localhost/opencode-directory-files/content?kind=commands&relativePath=review.md'))
-
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({
-        kind: 'commands',
-        name: 'review',
-        relativePath: 'review.md',
-        content: 'Review the changes',
-      })
-    })
-
-    it('returns 404 when the directory file does not exist', async () => {
-      mockGetOpenCodeDirectoryFile.mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
-
-      const res = await app.request(new Request('http://localhost/opencode-directory-files/content?kind=agents&relativePath=missing.md'))
-
-      expect(res.status).toBe(404)
-      expect(await res.json()).toEqual({ error: 'File not found' })
-    })
-
-    it('returns 400 when the content query is invalid', async () => {
-      const res = await app.request(new Request('http://localhost/opencode-directory-files/content?kind=agents'))
-
-      expect(res.status).toBe(400)
-      expect(await res.json()).toEqual({ error: 'Invalid request', details: expect.any(Array) })
-    })
-
-    it('updates a directory file and marks a restart pending', async () => {
-      mockUpdateOpenCodeDirectoryFile.mockResolvedValue({
-        kind: 'commands',
-        name: 'review',
-        relativePath: 'review.md',
-      })
-
-      const res = await app.request(new Request('http://localhost/opencode-directory-files', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'commands', relativePath: 'review.md', content: 'Updated' }),
-      }))
-
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({
-        kind: 'commands',
-        name: 'review',
-        relativePath: 'review.md',
-        restartRequired: true,
-      })
-      expect(mockUpdateOpenCodeDirectoryFile).toHaveBeenCalledWith('commands', 'review.md', 'Updated')
-      expect(opencodeServerManager.markRestartPending).toHaveBeenCalledTimes(1)
-    })
-
-    it('returns 400 when updating a directory file with an invalid body', async () => {
-      const res = await app.request(new Request('http://localhost/opencode-directory-files', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'commands' }),
-      }))
-
-      expect(res.status).toBe(400)
-      expect(await res.json()).toEqual({ error: 'Invalid request', details: expect.any(Array) })
-      expect(mockUpdateOpenCodeDirectoryFile).not.toHaveBeenCalled()
-    })
-
-    it('deletes a directory file and marks a restart pending', async () => {
-      mockDeleteOpenCodeDirectoryFile.mockResolvedValue(undefined)
-
-      const res = await app.request(new Request('http://localhost/opencode-directory-files?kind=agents&relativePath=assistant.md', {
-        method: 'DELETE',
-      }))
-
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ kind: 'agents', relativePath: 'assistant.md', restartRequired: true })
-      expect(mockDeleteOpenCodeDirectoryFile).toHaveBeenCalledWith('agents', 'assistant.md')
-      expect(opencodeServerManager.markRestartPending).toHaveBeenCalledTimes(1)
-    })
-
-    it('returns 400 when installing directory files without multipart form data', async () => {
-      const res = await app.request(new Request('http://localhost/opencode-directory-files/install', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'agents' }),
-      }))
-
-      expect(res.status).toBe(400)
-      expect(await res.json()).toEqual({ error: 'Unsupported content type. Use multipart/form-data' })
-    })
-
-    it('installs uploaded directory files and marks a restart pending', async () => {
-      mockInstallOpenCodeDirectoryFiles.mockResolvedValue({ kind: 'agents', filesInstalled: ['assistant.md'] })
-
-      const formData = new FormData()
-      formData.set('kind', 'agents')
-      formData.set('fileManifest', JSON.stringify([{ fieldName: 'file0', relativePath: 'assistant.md' }]))
-      formData.set('file0', new File(['# Assistant'], 'assistant.md', { type: 'text/markdown' }))
-
-      const res = await app.request(new Request('http://localhost/opencode-directory-files/install', {
-        method: 'POST',
-        body: formData,
-      }))
-
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({
-        kind: 'agents',
-        filesInstalled: ['assistant.md'],
-        restartRequired: true,
-      })
-      expect(mockInstallOpenCodeDirectoryFiles).toHaveBeenCalledWith('agents', [
-        { relativePath: 'assistant.md', content: expect.any(Buffer) },
-      ])
-      expect(opencodeServerManager.markRestartPending).toHaveBeenCalledTimes(1)
     })
   })
 

@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { settingsApi } from '@/api/settings'
+import { installDirectoryFiles } from '@/api/directory-files'
 import { invalidateConfigCaches } from '@/lib/queryInvalidation'
 import { useI18n } from '@/lib/i18n'
 import { showErrorToast } from '@/lib/error-toast'
@@ -55,9 +55,9 @@ export function UploadFolderButton({ kind }: UploadFolderButtonProps) {
 
     try {
       setIsUploading(true)
-      const result = await settingsApi.installOpenCodeDirectoryFiles({ kind, files })
+      const result = await installDirectoryFiles({ kind, files })
       invalidateConfigCaches(queryClient)
-      toast.success(t('settingsPanels.uploadFolder.uploaded', { count: result.filesInstalled.length, noun }))
+      toast.success(t('settingsPanels.uploadFolder.uploaded', { count: result.installed.filesInstalled.length, noun }))
     } catch (error) {
       showErrorToast(error, t('settingsPanels.uploadFolder.uploadFailed', { kind }))
     } finally {
