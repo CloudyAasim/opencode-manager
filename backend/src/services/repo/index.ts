@@ -16,4 +16,4 @@ export {
   planMirrorTarget,
   type MirrorTargetPlan,
 } from './mirror'
-export { createRepoRow, getSiblingRepos, isRepoInUse } from './records'
+export { createRepoRow, getSiblingRepos, isRepoInUse, resolveRepo, withRepoSettings } from './records'

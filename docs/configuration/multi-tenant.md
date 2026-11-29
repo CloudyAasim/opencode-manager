@@ -44,7 +44,7 @@ resource.
 
 This used to read "all repositories" for the administrator. `canAccessRepoOwner`
 answered "yes" for an administrator whatever the owner was, and the top bar's
-project switcher is built from `GET /api/repos` - so the dropdown listed every
+project switcher is built from `GET /api/bff/repos` - so the dropdown listed every
 account's every project, and two accounts with a checkout of the same name
 produced two identical entries. The shared rows are still shared: `user_id IS
 NULL` is how the Assistant repository is stored, and it is the only thing that

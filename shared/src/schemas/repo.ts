@@ -5,7 +5,15 @@ export const RepoStatusSchema = z.enum(['cloning', 'ready', 'error'])
 export const RepoSchema = z.object({
   id: z.number(),
   name: z.string().optional(),
-  repoUrl: z.string().url().optional(),
+  /**
+   * Where the project was cloned from.
+   *
+   * Not necessarily a URL: `git@github.com:owner/name.git` is how most people
+   * write one, and a shape that insisted on a URL would have refused the
+   * address of every project cloned over SSH. The clone is the thing that
+   * knows whether an address is real.
+   */
+  repoUrl: z.string().optional(),
   localPath: z.string(),
   fullPath: z.string(),
   sourcePath: z.string().optional(),
@@ -31,17 +39,50 @@ export const InternalRepoListResponseSchema = z.object({
   repos: z.array(RepoSchema),
 })
 
+/**
+ * What a person has to say before a project can be made.
+ *
+ * It used to be said twice, in two words: the door said "Either repoUrl or
+ * localPath is required" and the shape said "Either repoUrl or localPath must
+ * be provided". Same fact, two sentences, and a client that had to show one
+ * of them had to know which of the two it was holding.
+ *
+ * So the sentence lives here, once, and the shape says it as well - so that a
+ * client that reads the refusal and a client that reads the shape are reading
+ * the same thing.
+ */
+export const PROJECT_SOURCE_REQUIRED =
+  'Name where the project comes from: a repository address or a local folder'
+
 export const CreateRepoRequestSchema = z.object({
-  repoUrl: z.string().url().optional(),
+  /**
+   * Where the project is cloned from.
+   *
+   * Not necessarily a URL: `git@github.com:owner/name.git` is how most people
+   * write one, and a shape that insisted on a URL would have refused the
+   * address before the clone was ever attempted. The clone itself is the thing
+   * that knows whether an address is real.
+   */
+  repoUrl: z.string().optional(),
   localPath: z.string().optional(),
   branch: z.string().optional(),
   directoryName: z.string().optional(),
   useWorktree: z.boolean().optional(),
   skipSSHVerification: z.boolean().optional(),
+  /** The branch a worktree is cut from. */
+  baseBranch: z.string().optional(),
+  /**
+   * Which provider to clone through, when the person named one.
+   *
+   * The manager's own business - the layer passes it on without knowing what
+   * a provider is, because the layer is supposed to say the same thing to
+   * every backend.
+   */
+  provider: z.string().optional(),
 }).refine(
   (data) => data.repoUrl || data.localPath,
   {
-    message: "Either repoUrl or localPath must be provided",
+    message: PROJECT_SOURCE_REQUIRED,
     path: ["repoUrl"],
   }
 )

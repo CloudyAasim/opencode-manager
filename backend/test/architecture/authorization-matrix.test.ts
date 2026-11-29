@@ -8,6 +8,8 @@ import { Database } from 'bun:sqlite'
 import { migrate } from '../../src/db/migration-runner'
 import { allMigrations } from '../../src/db/migrations'
 import { createRepoRoutes } from '../../src/routes/repos'
+import { createBffRepoRoutes } from '../../src/routes/bff/repos'
+import { createProjectAgentSide } from '../../src/services/repo/agent-side'
 import { createScheduleRoutes } from '../../src/routes/schedules'
 import { createInternalRepoRoutes } from '../../src/routes/internal/repos'
 import { createSessionPinRoutes } from '../../src/routes/session-pins'
@@ -29,7 +31,7 @@ import type { GitAuthService } from '../../src/services/git-auth'
  *
  * It used to hold for everybody except the administrator. `canAccessRepoOwner`
  * answered "yes" for an administrator whatever the owner was, and the top
- * bar's project switcher is made of `GET /api/repos` - so the dropdown listed
+ * bar's project switcher is made of `GET /api/bff/repos` - so the dropdown listed
  * every account's every project. Two accounts with a checkout of the same
  * name then produced two identical entries, so it read less like "the
  * administrator sees too much" and more like "this list is everybody's".
@@ -383,6 +385,19 @@ function createHarness(): Harness {
         createStubOpenCodeClient({ getJson: (async () => []) as never }),
       ),
     )
+    // The project itself moved behind the layer, and the rows that are about
+    // the project are asked of the layer now. The manager keeps the rest of a
+    // project's surface - the git operations, the work surfaces, the
+    // schedules - and those are still asked of it.
+    app.route(
+      '/bff/repos',
+      createBffRepoRoutes(
+        db,
+        STUB_GIT_AUTH,
+        scheduleService,
+        createProjectAgentSide(db, createStubOpenCodeClient({ getJson: (async () => []) as never })),
+      ),
+    )
     app.route('/schedules', createScheduleRoutes(scheduleService, db))
     app.route('/internal/repos', createInternalRepoRoutes(db, new SettingsService(db)))
     app.route('/session-pins', createSessionPinRoutes(db))
@@ -428,12 +443,12 @@ interface ResourceRow {
  * oracle, and a stranger could sweep ids and learn which projects exist.
  */
 const CROSS_TENANT_RESOURCES: ResourceRow[] = [
-  { resource: '项目详情', method: 'GET', path: `/repos/${FIXTURE.bob}` },
+  { resource: '项目详情', method: 'GET', path: `/bff/repos/${FIXTURE.bob}` },
   { resource: '项目的 git 状态', method: 'GET', path: `/repos/${FIXTURE.bob}/git/status` },
   { resource: '项目的排程', method: 'GET', path: `/repos/${FIXTURE.bob}/schedules` },
-  { resource: '项目的兄弟项目', method: 'GET', path: `/repos/${FIXTURE.bob}/siblings` },
-  { resource: '项目改名', method: 'PATCH', path: `/repos/${FIXTURE.bob}`, body: { name: 'renamed' } },
-  { resource: '项目删除', method: 'DELETE', path: `/repos/${FIXTURE.bob}` },
+  { resource: '项目的兄弟项目', method: 'GET', path: `/bff/repos/${FIXTURE.bob}/siblings` },
+  { resource: '项目改名', method: 'PATCH', path: `/bff/repos/${FIXTURE.bob}`, body: { name: 'renamed' } },
+  { resource: '项目删除', method: 'DELETE', path: `/bff/repos/${FIXTURE.bob}` },
   { resource: '项目访问记录', method: 'POST', path: `/repos/${FIXTURE.bob}/access` },
 ]
 
@@ -470,7 +485,7 @@ describe('授权矩阵：行为上，每个人只看自己的项目', () => {
     const harness = createHarness()
     try {
       for (const caller of [ALICE, BOB, ADMIN]) {
-        const response = await harness.app(caller).request(`/repos/${FIXTURE.shared}`)
+        const response = await harness.app(caller).request(`/bff/repos/${FIXTURE.shared}`)
         expect(response.status, `${caller.username} 打不开共享项目`).toBe(200)
       }
     } finally {
@@ -482,10 +497,12 @@ describe('授权矩阵：行为上，每个人只看自己的项目', () => {
     const harness = createHarness()
     try {
       const seen = async (caller: Caller) => {
-        const response = await harness.app(caller).request('/repos')
+        const response = await harness.app(caller).request('/bff/repos')
         expect(response.status).toBe(200)
-        const repos = (await response.json()) as Array<{ id: number }>
-        return repos.map((repo) => repo.id).sort((left, right) => left - right)
+        // The listing comes back under the name of what it is, and not as a
+        // bare array - a bare array is a shape the client has to learn twice.
+        const body = (await response.json()) as { repos: Array<{ id: number }> }
+        return body.repos.map((repo) => repo.id).sort((left, right) => left - right)
       }
 
       // The dropdown in the top bar is made of exactly this list.
@@ -658,26 +675,28 @@ describe('授权矩阵：没有归属的东西不能落成共享行', () => {
     process.env.WORKSPACE_PATH = workspaceRoot
 
     // Mounted the way the product mounts it *minus* the session middleware,
-    // so the request genuinely carries no identity.
+    // so the request genuinely carries no identity. The create door moved
+    // behind the layer, and the layer refuses a request it cannot attribute
+    // with its own sentence - the same one every family in it refuses with.
     const app = new Hono()
     app.route(
-      '/repos',
-      createRepoRoutes(
+      '/bff/repos',
+      createBffRepoRoutes(
         db,
         STUB_GIT_AUTH,
         STUB_SCHEDULE_SERVICE,
-        createStubOpenCodeClient({ getJson: (async () => []) as never }),
+        createProjectAgentSide(db, createStubOpenCodeClient({ getJson: (async () => []) as never })),
       ),
     )
 
     try {
-      const response = await app.request('/repos', {
+      const response = await app.request('/bff/repos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ repoUrl: 'https://example.test/someone/else.git' }),
       })
 
-      expect(response.status, '认不出是谁的请求被放过了').toBe(401)
+      expect(response.status, '认不出是谁的请求被放过了').toBe(403)
       const rows = db.prepare('SELECT COUNT(*) AS count FROM repos').get() as { count: number }
       expect(rows.count, '一条没有归属的项目被写进了库').toBe(0)
     } finally {

@@ -5,7 +5,7 @@ import { getRepoById } from '../db/queries'
 import { canAccessRepo, principalFrom } from '../auth/ownership'
 import type { Session } from '../auth'
 import { logger } from '../utils/logger'
-import { repoNotFoundResponse } from '../utils/errors'
+import { projectNotFoundResponse } from '../utils/errors'
 import { parseGitError } from '../utils/git-errors'
 import { GitService } from '../services/git/GitService'
 import type { GitAuthService } from '../services/git-auth'
@@ -25,7 +25,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       const status = await git.getStatus(id, database)
@@ -116,7 +116,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       const diff = await git.getDiff(id, filePath, database)
@@ -144,7 +144,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
 
       const repo = getRepoById(database, id)
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       const diffResponse = await git.getFullDiff(id, filePath, database, includeStaged)
@@ -165,7 +165,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       await git.fetch(id, database)
@@ -188,7 +188,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       await git.pull(id, database)
@@ -211,7 +211,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       const body = await c.req.json()
@@ -241,7 +241,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       const body = await c.req.json()
@@ -267,7 +267,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       const body = await c.req.json()
@@ -297,7 +297,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       const body = await c.req.json()
@@ -327,7 +327,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       const body = await c.req.json()
@@ -358,7 +358,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       if (!hash) {
@@ -390,7 +390,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       if (!hash) {
@@ -419,7 +419,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       const limit = parseInt(c.req.query('limit') || '10', 10)
@@ -443,7 +443,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       const body = await c.req.json()
@@ -473,7 +473,7 @@ export function createRepoGitRoutes(database: Database, gitAuthService: GitAuthS
       const repo = getRepoById(database, id)
 
       if (!repo) {
-        return repoNotFoundResponse(c)
+        return projectNotFoundResponse(c, id)
       }
 
       const branches = await git.getBranches(id, database)

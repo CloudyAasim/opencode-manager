@@ -45,7 +45,7 @@ export async function registerExistingLocalRepo(
   // The same value reaches the removal on the delete path.
   //
   // A request-scope guard is the right one here because both ways in -
-  // `POST /api/repos` with an absolute `localPath`, and `POST /api/repos/discover`
+  // `POST /api/bff/repos` with an absolute `localPath`, and `POST /api/bff/repos/discover`
   // - arrive inside the scope `index.ts` installs, as does the reconcile job,
   // which sets one explicitly. The startup relink passes through unguarded:
   // that is what `assertWithinAccessScope` documents, and it is not reachable

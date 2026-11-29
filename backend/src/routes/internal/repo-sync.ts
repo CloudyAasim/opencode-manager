@@ -6,6 +6,7 @@ import { canAccessRepo } from '../../auth/ownership'
 import { internalUserOf } from '../../auth/internal-token-middleware'
 import { logger } from '../../utils/logger'
 import { getErrorMessage } from '../../utils/error-utils'
+import { projectNotFoundResponse } from '../../utils/errors'
 import { safeGitOut } from '../../services/git/git-commands'
 
 export function createInternalRepoSyncRoutes(db: Database) {
@@ -36,7 +37,7 @@ export function createInternalRepoSyncRoutes(db: Database) {
     }
     // 404 for both "absent" and "not yours", so the status is not an oracle
     // for which repositories exist.
-    return c.json({ error: 'Repository not found' }, 404)
+    return projectNotFoundResponse(c, id)
   }
 
   app.use('/:repoId/*', repoOwnershipGuard)
@@ -46,7 +47,7 @@ export function createInternalRepoSyncRoutes(db: Database) {
     const repoId = Number(repoIdRaw)
     if (!Number.isFinite(repoId)) return c.json({ error: 'invalid repoId' }, 400)
     const repo = getRepoById(db, repoId)
-    if (!repo) return c.json({ error: 'repo not found' }, 404)
+    if (!repo) return projectNotFoundResponse(c, repoId)
     if (repo.cloneStatus !== 'ready') return c.json({ error: 'repo not ready' }, 409)
     const repoPath = repo.fullPath
     try {

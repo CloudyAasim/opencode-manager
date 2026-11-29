@@ -84,6 +84,14 @@ seventy-five, and it still gets seventy-five.
 | `PUT` | `/api/bff/skills/:name` | Writing a skill down again | `BffSkillSaveResponse` |
 | `DELETE` | `/api/bff/skills/:name` | Taking a skill away | `BffSkillDeleteResponse` |
 | `POST` | `/api/bff/skills/install` | Putting a skill there | `BffSkillInstallResponse` |
+| `GET` | `/api/bff/repos` | The projects | `BffRepoListResponse` |
+| `GET` | `/api/bff/repos/:id` | One project | `BffRepoResponse` |
+| `POST` | `/api/bff/repos` | Making a project | `BffRepoResponse` |
+| `PATCH` | `/api/bff/repos/:id` | Naming a project again | `BffRepoResponse` |
+| `DELETE` | `/api/bff/repos/:id` | A project that is no longer there | `BffRepoDeleteResponse` |
+| `PUT` | `/api/bff/repos/order` | The order the projects are in | `BffRepoOrderResponse` |
+| `GET` | `/api/bff/repos/:id/siblings` | The other checkouts of the same project | `BffRepoSiblingsResponse` |
+| `POST` | `/api/bff/repos/discover` | The projects that were found on disk | `BffRepoDiscoverResponse` |
 | `GET` | `/api/bff/mcp` | The tool servers the agent knows | `BffMcpServerListResponse` |
 | `POST` | `/api/bff/mcp` | Adding a tool server | `AcceptedResponse` |
 | `POST` | `/api/bff/mcp/:name/connect` | Starting a tool server | `AcceptedResponse` |
@@ -485,6 +493,100 @@ did not.
 just written down: they are on disk, and the agent has not read them again
 yet.
 
+### The projects
+
+A project is the thing the browser calls a project: a checkout it can open a
+conversation in. The browser used to ask the manager for them itself - twenty
+doors in the manager's own shape: a bare array for the listing, and a flat
+`{"error": "..."}` for everything that went wrong.
+
+So the browser knew two ways of hearing "no" about the same kind of thing, and
+the sentences it heard were the manager's. Worse, the listing came back as a
+bare array - so a list that was refused and a list that was empty looked the
+same, and the client read the refusal as "there are no projects". That is a
+different fact, and a much worse one.
+
+And "there is no project under that number" was said six different ways in
+this server - "Repo not found", "Repository not found", "Repository with id 5
+not found", "Repo not found: 5", and two more that said it about an address
+rather than about a project. Six sentences for one fact, on one screen, from
+one server.
+
+So the family is here now, in one place, answering in one shape: the answers
+come back under the name of what they are, and a refusal says which kind of
+refusal it is.
+
+| Endpoint | Body | Answer |
+| --- | --- | --- |
+| `GET /api/bff/repos` | - | `BffRepoListResponse` |
+| `GET /api/bff/repos/:id` | - | `BffRepoResponse` |
+| `POST /api/bff/repos` | `CreateRepoRequest` | `BffRepoResponse` |
+| `PATCH /api/bff/repos/:id` | `UpdateRepoRequest` | `BffRepoResponse` |
+| `DELETE /api/bff/repos/:id` | - | `BffRepoDeleteResponse` |
+| `PUT /api/bff/repos/order` | `{ "order": number[] }` | `BffRepoOrderResponse` |
+| `GET /api/bff/repos/:id/siblings` | - | `BffRepoSiblingsResponse` |
+| `POST /api/bff/repos/discover` | `DiscoverReposRequest` | `BffRepoDiscoverResponse` |
+
+The manager's own doors for the project are gone - one family, one door - and
+asking the manager for one of them answers "there is no such door here" rather
+than the project's sentence. "There is no project under that number" is a fact
+about a project, and those paths are not about a project any more; a path that
+answers two ways - one way for a project the caller can reach and another for
+one they cannot - is saying something other than what it means. The manager
+keeps the rest of a project's surface - the git operations, the work surfaces,
+the schedules - and those still answer in its own shape.
+
+The listing comes back as `{ "repos": [...] }` and not as a bare array: a
+listing that is a bare array is a shape the client has to learn twice - once
+here and once wherever else a list of things comes back.
+
+A project is made from an address or from a folder, and a body that says
+neither has not named a project - it has named a wish. That refusal is the
+shape's own sentence, so the shape and the door say the same thing:
+
+```json
+{ "error": { "code": "bad_request", "message": "Name where the project comes from: a repository address or a local folder" } }
+```
+
+An address does not have to be a URL. `git@github.com:owner/name.git` is how
+most people write one, and the clone - not the shape - is the thing that
+knows whether an address is real.
+
+A project that is not there is said the way the other families say it - once,
+by the error that means it - and it names the project by the number the client
+asked for:
+
+```json
+{ "error": { "code": "not_found", "message": "No project is known under id 5" } }
+```
+
+That one sentence answers both halves of the question. A project that is not
+the caller's is answered with the same words and the same status, because a
+status code that told the two apart would let anybody sweep the numbers and
+learn which projects are on this server. To the person who asked, there is
+none.
+
+The assistant project is nobody's to change, so renaming it and deleting it
+are refused with one sentence between them - it is one rule, and a rule said
+two ways would have been two rules to read.
+
+The delete still happened and the person still asked for it, so it is not a
+failure. But "deleted, and the conversations are definitely gone" and
+"deleted, and some conversations are still on disk" must not look the same -
+the whole bug was silence. So the answer says which of the two it was:
+
+```json
+{ "deleted": true, "sessionsDeleted": 3, "sessionsPurgeIncomplete": false, "filesRemoved": true }
+```
+
+`currentBranch` is what the branch is right now, not what it was when the
+project was added: the two come apart the moment somebody checks out
+something else, and a project that says "main" while the working copy is on a
+feature branch is a project the app will send the wrong work to.
+
+The siblings are the other checkouts of the same project and the worktrees
+that sit next to them, and the answer says which is which.
+
 ### The tool servers
 
 | Endpoint | Body | Answer |
@@ -784,6 +886,9 @@ in there too - expanded, but still keys - so it travels masked like the rest.
 - **A skill that is not yours.** A skill of one project belongs to that
   project, so a repository that is not the caller's is refused rather than
   read.
+- **A project that is not yours.** A project belongs to the account that
+  created it, and a project named by a number that the caller may not reach
+  is answered as though it were not there at all - same words, same status.
 
 A conversation that is not yours is answered exactly like one that does not
 exist: `404`, with the same words. A caller who may not have it should not be
@@ -801,4 +906,11 @@ The file family is said the same way, and by the same kind of error:
 
 ```json
 { "error": { "code": "not_found", "message": "No file is known under \"repo/notes.md\"" } }
+```
+
+And so is the projects family - which is the one that used to be said six
+different ways in this server:
+
+```json
+{ "error": { "code": "not_found", "message": "No project is known under id 5" } }
 ```

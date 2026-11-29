@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Textarea } from '@/components/ui/textarea'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { getRepoDisplayName } from '@/lib/utils'
 import type { SkillFileInfo, CreateSkillRequest, UpdateSkillRequest, SkillScope } from '@opencode-manager/shared'
@@ -37,7 +38,7 @@ interface SkillDialogProps {
 
 export function SkillDialog({ open, onOpenChange, onSubmit, editingSkill }: SkillDialogProps) {
   const { t } = useI18n()
-  const { data: repos = [] } = useQuery<Repo[]>({
+  const { data: repos, error: reposError } = useQuery<Repo[]>({
     queryKey: ['repos'],
     queryFn: listRepos,
     enabled: open,
@@ -191,27 +192,41 @@ export function SkillDialog({ open, onOpenChange, onSubmit, editingSkill }: Skil
               />
 
               {scope === 'project' && (
-                <FormItem>
-                  <FormLabel>{t('settingsPanels.skillDialog.repository')}</FormLabel>
-                  <FormControl>
-                    <Select
-                      value={selectedRepoId?.toString()}
-                      onValueChange={(value) => setSelectedRepoId(value ? parseInt(value, 10) : undefined)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder={t('settingsPanels.skillDialog.selectRepository')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {repos.map((repo) => (
-                          <SelectItem key={repo.id} value={repo.id.toString()}>
-                            {getRepoDisplayName(repo)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
+                <>
+                  {/*
+                    A refused listing is not an empty one. A person who is
+                    told "there are no projects" and then finds some is worse
+                    off than one who was told the truth - so the sentence is
+                    the server's, and it goes where the projects would have
+                    gone.
+                  */}
+                  {reposError && (
+                    <Alert variant="destructive">
+                      <AlertDescription>{reposError.message}</AlertDescription>
+                    </Alert>
+                  )}
+                  <FormItem>
+                    <FormLabel>{t('settingsPanels.skillDialog.repository')}</FormLabel>
+                    <FormControl>
+                      <Select
+                        value={selectedRepoId?.toString()}
+                        onValueChange={(value) => setSelectedRepoId(value ? parseInt(value, 10) : undefined)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder={t('settingsPanels.skillDialog.selectRepository')} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(repos ?? []).map((repo) => (
+                            <SelectItem key={repo.id} value={repo.id.toString()}>
+                              {getRepoDisplayName(repo)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                </>
               )}
             </div>
           </Form>

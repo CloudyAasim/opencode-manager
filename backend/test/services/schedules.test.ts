@@ -199,7 +199,7 @@ const baseRun: ScheduleRun = {
  * It used to live inline in the first describe block, and the worktree-isolation
  * block below quietly depended on it: vi.clearAllMocks() resets calls but not
  * return values, so those mocks stayed populated from whichever test ran last.
- * Run that block on its own and all seven of its tests 404 on "Repo not found".
+ * Run that block on its own and all seven of its tests 404 on the one sentence that says a project is not there.
  * A block that only works because another block ran first is a latent failure,
  * not a passing test - so both blocks now state their own preconditions.
  */

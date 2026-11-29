@@ -60,7 +60,8 @@ import { sweepStaleUploadSessions } from './services/uploads/mirror-staging'
 import { createOpenCodeProxyRoutes } from './routes/opencode-proxy'
 import { createAuthenticatedOpenCodeProxyRoutes } from './routes/opencode-auth-proxy'
 import { createApiV1Routes } from './routes/api-v1'
-import { createBffRoutes } from './routes/bff'
+import { createBffRoutes, mountBffRepoRoutes } from './routes/bff'
+import { createProjectAgentSide } from './services/repo/agent-side'
 import { ProviderRegistry } from './providers/registry'
 import { OpenCodeProvider } from './providers/opencode/adapter'
 import { toVersionedEvent } from './providers/opencode/events'
@@ -532,7 +533,7 @@ app.route('/api/opencode', createAuthenticatedOpenCodeProxyRoutes(openCodeClient
 // this for the things it wants, and this asks the layers underneath. The
 // client never reaches for `/api/v1` itself, because that contract is meant
 // to be free to move and a client bound to it would move with it.
-app.route('/api/bff', createBffRoutes(providerRegistry, db, {
+const bff = createBffRoutes(providerRegistry, db, {
   auth,
   // A provider that has just been logged in to has a credential the agent is
   // not holding yet, so the agent is told to read its configuration again.
@@ -540,7 +541,22 @@ app.route('/api/bff', createBffRoutes(providerRegistry, db, {
   afterAuthorization: async () => {
     await reloadOpenCodeConfig(openCodeSupervisor)
   },
-}))
+})
+
+// The projects family is the manager's own - a project is a checkout on this
+// server's disk, and the disk is the manager's business. So the door is
+// built here, where those facts are, and mounted into the layer rather than
+// beside it: it answers in the same envelope and behind the same gate as
+// every other family, and it is one family with one door.
+mountBffRepoRoutes(
+  bff,
+  db,
+  gitAuthService,
+  scheduleService,
+  createProjectAgentSide(db, openCodeClient),
+)
+
+app.route('/api/bff', bff)
 
 const isProduction = ENV.SERVER.NODE_ENV === 'production'
 
@@ -595,7 +611,7 @@ if (isProduction) {
       status: 'running',
       endpoints: {
         health: '/api/health',
-        repos: '/api/repos',
+        repos: '/api/bff/repos',
         settings: '/api/settings',
         sessions: '/api/sessions',
         files: '/api/files',

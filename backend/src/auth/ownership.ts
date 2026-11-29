@@ -80,7 +80,7 @@ export function setRepoOwner(db: Database, repoId: number, ownerId: string | nul
  *
  * The administrator shortcut that used to answer "yes to everything" is what
  * put every account's projects into the administrator's project switcher. The
- * switcher in the top bar is made of `GET /api/repos`, so "the dropdown lists
+ * switcher in the top bar is made of `GET /api/bff/repos`, so "the dropdown lists
  * every user's every project" was this line and nothing else. Two accounts
  * with a checkout of the same name then produced two identical entries, so
  * the list looked less like "the administrator sees too much" and more like

@@ -15,7 +15,7 @@ import type { OpenCodeSupervisor } from './opencode-supervisor'
 import { SettingsService } from './settings'
 import { logger } from '../utils/logger'
 import { githubFetchJson, githubFetchBinary, type GithubFetchFn } from '../utils/github'
-import { RepositoryNotFoundError, SkillNotFoundError, SkillAlreadyExistsError, ValidationError } from '../utils/errors'
+import { ProjectNotFoundError, SkillNotFoundError, SkillAlreadyExistsError, ValidationError } from '../utils/errors'
 import { mkdirSafe } from '../utils/fs-safe'
 import { swallow } from '../utils/swallow'
 
@@ -177,7 +177,7 @@ function getSkillTargetRoot(db: Database, scope: SkillScope, repoId?: number): s
   }
   const repo = getRepoById(db, repoId)
   if (!repo) {
-    throw new RepositoryNotFoundError(repoId)
+    throw new ProjectNotFoundError(repoId)
   }
   return getProjectSkillsPath(repo)
 }
@@ -662,7 +662,7 @@ export async function listManagedSkills(
       : allRepos
 
     if (repoId && targetRepos.length === 0) {
-      throw new RepositoryNotFoundError(repoId)
+      throw new ProjectNotFoundError(repoId)
     }
 
     const directories = targetRepos.length > 0

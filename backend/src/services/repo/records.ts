@@ -1,4 +1,4 @@
-import { createRepo, getRepoByLocalPath, getRepoById, getRepoByUrlAndBranch, ownedBy } from '../../db/queries'
+import { createRepo, getRepoByLocalPath, getRepoById, getRepoByUrlAndBranch, getRepoGitCredentialId, ownedBy } from '../../db/queries'
 import type { Database } from 'bun:sqlite'
 import type { Repo, CreateRepoInput } from '../../types/repo'
 import { logger } from '../../utils/logger'
@@ -15,6 +15,42 @@ import { canonicalPathSync } from '../../utils/fs-safe'
 import { getCurrentBranch } from './branch'
 import { canAccessRepoOwner, resolveTenantAccessRoots, type Principal } from '../../auth/ownership'
 import { isWithinRoots } from '../../auth/access-scope'
+import { probeRepoDirectory } from './directory-state'
+import { buildAssistantRepo } from '../assistant-mode'
+import { ASSISTANT_REPO_ID } from '@opencode-manager/shared/utils'
+
+/**
+ * The project a number names.
+ *
+ * The assistant is a project too, and it does not always have a row of its
+ * own: it is built for the person who is asking, because its directory
+ * belongs to them. So a number that names the assistant is answered with a
+ * project, and a number that names nothing is answered with nothing.
+ */
+export function resolveRepo(database: Database, id: number, principal?: Principal | null): Repo | null {
+  if (id === ASSISTANT_REPO_ID) {
+    const username = principal?.username
+    if (username) return buildAssistantRepo(username)
+    return getRepoById(database, id) ?? buildAssistantRepo()
+  }
+  return getRepoById(database, id)
+}
+
+/**
+ * The row, plus the two facts that are not in the row.
+ *
+ * `cloneStatus` records what the clone did, not what is on disk now - so a
+ * project whose directory was deleted goes on looking perfectly usable
+ * unless somebody looks. And the credential it reads with is not in the row
+ * either: it is in the settings, under the owner who set it.
+ */
+export function withRepoSettings(database: Database, repo: Repo): Repo {
+  return {
+    ...repo,
+    gitCredentialId: getRepoGitCredentialId(database, repo.id) ?? undefined,
+    directoryExists: probeRepoDirectory(repo.fullPath).directoryExists,
+  }
+}
 
 export function createRepoRow(
   database: Database,

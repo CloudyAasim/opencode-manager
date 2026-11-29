@@ -12,6 +12,7 @@ import type { ScheduleWorktreeManager } from '../schedule-worktree'
 import type { Repo } from '../../types/repo'
 import { type ScheduledSessionRef } from '../sse-aggregator'
 import { getErrorMessage } from '../../utils/error-utils'
+import { ProjectNotFoundError } from '../../utils/errors'
 import { logger } from '../../utils/logger'
 import { buildAssistantRepo } from '../assistant-mode'
 import { recordAgentSession, resolveRepoOwnerIdentity } from '../agent-session'
@@ -910,7 +911,7 @@ export class ScheduleService {
     }
     const repo = getRepoById(this.db, repoId)
     if (!repo) {
-      throw new ScheduleServiceError('Repo not found', 404)
+      throw new ScheduleServiceError(new ProjectNotFoundError(repoId).message, 404)
     }
     return repo
   }

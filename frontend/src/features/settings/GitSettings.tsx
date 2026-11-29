@@ -33,7 +33,7 @@ export function GitSettings() {
   const [isCredentialDialogOpen, setIsCredentialDialogOpen] = useState(false)
   const [editingCredentialIndex, setEditingCredentialIndex] = useState<number | null>(null)
 
-  const { data: repos = [] } = useQuery({
+  const { data: repos, error: reposError } = useQuery({
     queryKey: ['repos'],
     queryFn: listRepos,
   })
@@ -99,7 +99,7 @@ export function GitSettings() {
 
   const syncRepoAssignments = async (credentialId: string, repoIds: number[]) => {
     const selectedRepoIds = new Set(repoIds)
-    const affectedRepos = repos.filter((repo) => selectedRepoIds.has(repo.id) || repo.gitCredentialId === credentialId)
+    const affectedRepos = (repos ?? []).filter((repo) => selectedRepoIds.has(repo.id) || repo.gitCredentialId === credentialId)
 
     await Promise.all(
       affectedRepos.map((repo) => updateRepoGitCredential(
@@ -359,9 +359,10 @@ export function GitSettings() {
          onOpenChange={setIsCredentialDialogOpen}
           onSave={saveCredential}
           credential={editingCredentialIndex !== null ? gitCredentials[editingCredentialIndex] : undefined}
-          repos={repos}
+          repos={repos ?? []}
+          reposError={reposError}
           assignedRepoIds={editingCredentialIndex !== null && gitCredentials[editingCredentialIndex]?.id
-            ? repos.filter((repo) => repo.gitCredentialId === gitCredentials[editingCredentialIndex]?.id).map((repo) => repo.id)
+            ? (repos ?? []).filter((repo) => repo.gitCredentialId === gitCredentials[editingCredentialIndex]?.id).map((repo) => repo.id)
             : []}
           isDefault={editingCredentialIndex !== null && !!gitCredentials[editingCredentialIndex]?.id && defaultGitCredentialId === gitCredentials[editingCredentialIndex]?.id}
           isSaving={isSaving || isUpdating}

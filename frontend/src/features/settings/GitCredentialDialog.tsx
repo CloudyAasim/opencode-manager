@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Alert } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Checkbox } from '@/components/ui/checkbox'
 import { MultiSelect, type MultiSelectOption } from '@/components/ui/multi-select'
 import { showToast } from '@/lib/toast'
@@ -25,12 +25,20 @@ interface GitCredentialDialogProps {
   onSave: (credential: GitCredential, options: GitCredentialSaveOptions) => Promise<void>
   credential?: GitCredential
   repos: Repo[]
+  /**
+   * What the server said when it would not say.
+   *
+   * A refused listing is not an empty one. "There are no projects" is a
+   * statement about the world, and it is not true of a server that would not
+   * answer - so the refusal goes where the projects would have gone.
+   */
+  reposError?: Error | null
   assignedRepoIds: number[]
   isDefault: boolean
   isSaving: boolean
 }
 
-export function GitCredentialDialog({ open, onOpenChange, onSave, credential, repos, assignedRepoIds, isDefault, isSaving }: GitCredentialDialogProps) {
+export function GitCredentialDialog({ open, onOpenChange, onSave, credential, repos, reposError = null, assignedRepoIds, isDefault, isSaving }: GitCredentialDialogProps) {
   const { t } = useI18n()
   const [formData, setFormData] = useState<GitCredential>({
     name: '',
@@ -287,7 +295,11 @@ export function GitCredentialDialog({ open, onOpenChange, onSave, credential, re
 
                     <div className="space-y-2">
                       <Label>{t('settingsPanels.gitCredential.useForRepos')}</Label>
-                      {repos.length === 0 ? (
+                      {reposError ? (
+                        <Alert variant="destructive">
+                          <AlertDescription>{reposError.message}</AlertDescription>
+                        </Alert>
+                      ) : repos.length === 0 ? (
                         <p className="text-xs text-muted-foreground">{t('settingsPanels.gitCredential.noRepos')}</p>
                       ) : (
                         <MultiSelect

@@ -4,6 +4,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { TabsContent } from '@/components/ui/tabs'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Info } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 
@@ -29,6 +30,14 @@ type GeneralTabProps = {
   repoId?: number
   onRepoChange?: (repoId: number | undefined) => void
   repoOptions: ComboboxOption[]
+  /**
+   * What the server said when it would not say.
+   *
+   * A refused listing is not an empty one: a picker that shows no projects
+   * because the server would not answer is telling the person there are none,
+   * and there may be many.
+   */
+  reposError?: Error | null
   allowExternalDirectory: boolean
   onAllowExternalDirectoryChange: (value: boolean) => void
   allowQuestions: boolean
@@ -71,6 +80,7 @@ export function GeneralTab({
   repoId,
   onRepoChange,
   repoOptions,
+  reposError = null,
   allowExternalDirectory,
   onAllowExternalDirectoryChange,
   allowQuestions,
@@ -86,13 +96,19 @@ export function GeneralTab({
         {showRepoSelector && !isEditing && (
           <div className="space-y-2">
             <Label>{t('schedules.general.repository')}</Label>
-            <Combobox
-              value={repoId?.toString() ?? ''}
-              onChange={(value) => onRepoChange?.(value ? Number(value) : undefined)}
-              options={repoOptions}
-              placeholder={t('schedules.general.selectRepository')}
-              allowCustomValue={false}
-            />
+            {reposError ? (
+              <Alert variant="destructive">
+                <AlertDescription>{reposError.message}</AlertDescription>
+              </Alert>
+            ) : (
+              <Combobox
+                value={repoId?.toString() ?? ''}
+                onChange={(value) => onRepoChange?.(value ? Number(value) : undefined)}
+                options={repoOptions}
+                placeholder={t('schedules.general.selectRepository')}
+                allowCustomValue={false}
+              />
+            )}
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-2">

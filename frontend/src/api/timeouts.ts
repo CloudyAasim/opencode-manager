@@ -16,7 +16,7 @@
  * error, which is the one worth reading.
  */
 export const REQUEST_TIMEOUTS = {
-  /** POST /api/repos - runs `git clone` inline */
+  /** POST /api/bff/repos - runs `git clone` inline */
   clone: 305_000,
   /** POST /api/settings/opencode-install-version - runs the installer */
   versionInstall: 125_000,
@@ -32,7 +32,7 @@ export type RequestTimeoutKey = keyof typeof REQUEST_TIMEOUTS
  * rule that guessed would be a rule that guessed wrong.
  */
 export const LONG_RUNNING_ROUTES: ReadonlyArray<readonly [string, RequestTimeoutKey]> = [
-  ['/api/repos', 'clone'],
+  ['/api/bff/repos', 'clone'],
   ['/api/settings/opencode-install-version', 'versionInstall'],
   ['/api/settings/opencode-upgrade', 'openCodeUpgrade'],
 ]

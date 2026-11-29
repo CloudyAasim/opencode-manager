@@ -138,6 +138,19 @@ export async function installApiMocks(page: Page, overrides: Partial<MockState> 
     return repo ? json(route, repo) : json(route, { error: 'Repo not found' }, 404)
   })
 
+  // The projects family is behind the layer now, and it answers under the
+  // name of what it is: the projects, the project, the other checkouts.
+  await page.route('**/api/bff/repos/*/siblings', (route) => json(route, { siblings: [] }))
+  await page.route('**/api/bff/repos', (route) => json(route, { repos: state.repos }))
+  await page.route(/.*\/api\/bff\/repos\/(\d+)$/, async (route) => {
+    if (state.latency.repoMs) await sleep(state.latency.repoMs)
+    const id = Number(/\/api\/bff\/repos\/(\d+)$/.exec(new URL(route.request().url()).pathname)?.[1] ?? -1)
+    const repo = state.repos.find((candidate) => candidate.id === id)
+    return repo
+      ? json(route, { repo })
+      : json(route, { error: { code: 'not_found', message: `No project is known under id ${id}` } }, 404)
+  })
+
   // Registered first on purpose: Playwright matches routes last-registered-first,
   // so the catch-all must precede the specific opencode handlers below.
   await page.route('**/api/opencode/**', async (route) => {

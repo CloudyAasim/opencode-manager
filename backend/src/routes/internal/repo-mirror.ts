@@ -15,6 +15,7 @@ import { ASSISTANT_REPO_ID } from '@opencode-manager/shared/utils'
 import { getRepoById, updateLastPulled, updateRepoBranch, deleteRepo } from '../../db/queries'
 import { internalUserOf } from '../../auth/internal-token-middleware'
 import { canAccessRepo } from '../../auth/ownership'
+import { projectNotFoundResponse } from '../../utils/errors'
 import { ensureMirrorTargetPath, createRepoRow, isRepoInUse, planMirrorTarget, ensureMirrorTarget } from '../../services/repo'
 import { logger } from '../../utils/logger'
 import { getErrorMessage } from '../../utils/error-utils'
@@ -105,7 +106,7 @@ export function createInternalRepoMirrorRoutes(db: Database) {
     }
     // 404 for both "absent" and "not yours", so the status code is not an
     // oracle for which repositories exist on this server.
-    return c.json({ error: 'Repository not found' }, 404)
+    return projectNotFoundResponse(c, id)
   }
 
   app.use('/:repoId/*', repoOwnershipGuard)
@@ -159,7 +160,7 @@ export function createInternalRepoMirrorRoutes(db: Database) {
       const repoIdNum = Number(repoIdRaw)
       if (!Number.isFinite(repoIdNum)) return c.json({ error: 'invalid repoId' }, 400)
       const repo = getRepoById(db, repoIdNum)
-      if (!repo) return c.json({ error: 'repo not found' }, 404)
+      if (!repo) return projectNotFoundResponse(c, repoIdNum)
       repoId = repo.id
       fullPath = repo.fullPath
 
@@ -288,7 +289,7 @@ export function createInternalRepoMirrorRoutes(db: Database) {
     const repoId = Number(repoIdRaw)
     if (!Number.isFinite(repoId)) return c.json({ error: 'invalid repoId' }, 400)
     const repo = getRepoById(db, repoId)
-    if (!repo) return c.json({ error: 'repo not found' }, 404)
+    if (!repo) return projectNotFoundResponse(c, repoId)
 
     let bundlePath: string | undefined
     try {
@@ -312,7 +313,7 @@ export function createInternalRepoMirrorRoutes(db: Database) {
     const repoId = Number(repoIdRaw)
     if (!Number.isFinite(repoId)) return c.json({ error: 'invalid repoId' }, 400)
     const repo = getRepoById(db, repoId)
-    if (!repo) return c.json({ error: 'repo not found' }, 404)
+    if (!repo) return projectNotFoundResponse(c, repoId)
     const force = c.req.query('force') === '1'
     if (isRepoInUse(db, repoId) && !force) {
       return c.json({ error: 'repo_in_use', message: 'open OpenCode sessions are using this repo; rerun with force=1' }, 409)
@@ -360,7 +361,7 @@ export function createInternalRepoMirrorRoutes(db: Database) {
     if (!branchParsed.success) return c.json({ error: 'branch required' }, 400)
     const { branch } = branchParsed.data
     const repo = getRepoById(db, repoId)
-    if (!repo) return c.json({ error: 'repo not found' }, 404)
+    if (!repo) return projectNotFoundResponse(c, repoId)
 
     try {
       const plan = await planMirrorTarget(db, repo, branch)
@@ -387,7 +388,7 @@ export function createInternalRepoMirrorRoutes(db: Database) {
     if (!branchParsed.success) return c.json({ error: 'branch required' }, 400)
     const { branch } = branchParsed.data
     const repo = getRepoById(db, repoId)
-    if (!repo) return c.json({ error: 'repo not found' }, 404)
+    if (!repo) return projectNotFoundResponse(c, repoId)
 
     try {
       const { repo: target, created } = await ensureMirrorTarget(db, repo, branch)
@@ -410,7 +411,7 @@ export function createInternalRepoMirrorRoutes(db: Database) {
     const repoId = Number(repoIdRaw)
     if (!Number.isFinite(repoId)) return c.json({ error: 'invalid repoId' }, 400)
     const repo = getRepoById(db, repoId)
-    if (!repo) return c.json({ error: 'repo not found' }, 404)
+    if (!repo) return projectNotFoundResponse(c, repoId)
 
     const branchName = await safeGitOut(repo.fullPath, ['rev-parse', '--abbrev-ref', 'HEAD'])
     const head = await safeGitOut(repo.fullPath, ['rev-parse', 'HEAD'])
@@ -430,7 +431,7 @@ export function createInternalRepoMirrorRoutes(db: Database) {
     const sha = c.req.param('sha')
     if (!/^[0-9a-f]{7,64}$/i.test(sha)) return c.json({ error: 'invalid sha' }, 400)
     const repo = getRepoById(db, repoId)
-    if (!repo) return c.json({ error: 'repo not found' }, 404)
+    if (!repo) return projectNotFoundResponse(c, repoId)
 
     const ancestry = await safeGitOut(repo.fullPath, ['merge-base', '--is-ancestor', sha, 'HEAD'])
     return c.json({ repoId: repo.id, contained: ancestry !== null })
@@ -441,7 +442,7 @@ export function createInternalRepoMirrorRoutes(db: Database) {
     const repoId = Number(repoIdRaw)
     if (!Number.isFinite(repoId)) return c.json({ error: 'invalid repoId' }, 400)
     const repo = getRepoById(db, repoId)
-    if (!repo) return c.json({ error: 'repo not found' }, 404)
+    if (!repo) return projectNotFoundResponse(c, repoId)
 
     try {
       const branchName = await safeGitOut(repo.fullPath, ['rev-parse', '--abbrev-ref', 'HEAD'])
@@ -472,7 +473,7 @@ export function createInternalRepoMirrorRoutes(db: Database) {
     }
 
     const repo = getRepoById(db, repoId)
-    if (!repo) return c.json({ error: 'repo not found' }, 404)
+    if (!repo) return projectNotFoundResponse(c, repoId)
     if (!body.patch && body.patch !== '') return c.json({ error: 'patch required' }, 400)
     if (body.force !== true && isRepoInUse(db, repoId)) {
       return c.json({ error: 'repo_in_use', message: 'open OpenCode sessions are using this repo; rerun with force=1' }, 409)
@@ -513,7 +514,7 @@ export function createInternalRepoMirrorRoutes(db: Database) {
     const repoId = Number(repoIdRaw)
     if (!Number.isFinite(repoId)) return c.json({ error: 'invalid repoId' }, 400)
     const repo = getRepoById(db, repoId)
-    if (!repo) return c.json({ error: 'repo not found' }, 404)
+    if (!repo) return projectNotFoundResponse(c, repoId)
 
     const compress = c.req.query('compress') === 'gzip'
     const fullPath = repo.fullPath

@@ -5,6 +5,26 @@ import { REQUEST_TIMEOUTS } from './timeouts'
 import { saveFile } from '@/lib/download'
 import type { DiscoverReposResponse, AssistantModeStatus, AssistantModeInitRequest, AssistantWorkspaceContents } from '@opencode-manager/shared/types'
 
+/**
+ * The projects.
+ *
+ * The client used to ask the manager for these itself - in the manager's own
+ * shape, where a listing came back as a bare array and a refusal came back
+ * as a flat `{"error": "..."}`. So the client had to learn a second way of
+ * hearing "no" about the same kind of thing.
+ *
+ * Worse, the listing came back as a bare array: a list that was refused and
+ * a list that was empty looked the same, and the client read the refusal as
+ * "there are no projects". That is a different fact, and a much worse one.
+ *
+ * Now the client asks the layer, which answers in one shape: the listing
+ * comes back under the name of what it is, and a refusal comes back as the
+ * refusal that means it.
+ *
+ * The doors that are still the manager's own - the git operations, the
+ * workspaces, the assistant's own directory - are still asked of the
+ * manager, because they are not this family yet.
+ */
 export interface CreateRepoOptions {
   repoUrl?: string
   localPath?: string
@@ -16,29 +36,46 @@ export interface CreateRepoOptions {
 }
 
 export async function createRepo(options: CreateRepoOptions = {}): Promise<Repo> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos`, {
+  const body = await fetchWrapper<{ repo: Repo }>(`${API_BASE_URL}/api/bff/repos`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(options),
     // a URL spends up to five minutes inside `git clone` on the server
     timeout: REQUEST_TIMEOUTS.clone,
   })
+  return body.repo
 }
 
 export async function listRepos(): Promise<Repo[]> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos`)
+  const body = await fetchWrapper<{ repos: Repo[] }>(`${API_BASE_URL}/api/bff/repos`)
+
+  // The server checks its own answer against its own shape before it leaves
+  // the layer, so this should never happen - and if it does, the truth is
+  // "nobody knows", not "there are none". So it is a failure, and it says
+  // so: a client that handed the wrong shape on would be saying "there are
+  // no projects" about a server that never said that.
+  if (!Array.isArray(body?.repos)) {
+    throw new FetchError('Unexpected projects response', 200, 'INVALID_SHAPE')
+  }
+
+  return body.repos
 }
 
 export async function discoverRepos(rootPath: string, maxDepth?: number): Promise<DiscoverReposResponse> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos/discover`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rootPath, maxDepth }),
-  })
+  const body = await fetchWrapper<{ discovered: DiscoverReposResponse }>(
+    `${API_BASE_URL}/api/bff/repos/discover`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rootPath, maxDepth }),
+    },
+  )
+  return body.discovered
 }
 
 export async function getRepo(id: number): Promise<Repo> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos/${id}`)
+  const body = await fetchWrapper<{ repo: Repo }>(`${API_BASE_URL}/api/bff/repos/${id}`)
+  return body.repo
 }
 
 export type RepoSibling = Repo & {
@@ -68,7 +105,10 @@ export interface RepoWorkspace {
 }
 
 export async function getRepoSiblings(id: number): Promise<RepoSibling[]> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos/${id}/siblings`)
+  const body = await fetchWrapper<{ siblings: RepoSibling[] }>(
+    `${API_BASE_URL}/api/bff/repos/${id}/siblings`,
+  )
+  return body.siblings
 }
 
 export async function deleteRepoWorkspace(repoId: number, workspaceId: string): Promise<void> {
@@ -84,28 +124,29 @@ export async function createRepoWorkspace(repoId: number): Promise<RepoWorkspace
 }
 
 export interface RepoDeleteResult {
-  success?: boolean
+  /** The project is gone. The rest says what went with it. */
+  deleted: true
   /** Conversations removed along with the checkout. */
-  sessionsDeleted?: number
+  sessionsDeleted: number
   /**
    * True when some conversations could not be removed. The repository itself
    * is gone either way, so this is not a failure - but it has to reach the
    * user, because a leftover conversation is exactly what comes back if the
    * project is added again.
    */
-  sessionsPurgeIncomplete?: boolean
+  sessionsPurgeIncomplete: boolean
   /**
    * False when the row left the list but nothing on disk was deleted, because
    * the stored path pointed outside the project directory and was refused.
    * Also not a failure - the user asked for it to stop being a project - but
    * the files are still there and saying so is the only honest option.
    */
-  filesRemoved?: boolean
+  filesRemoved: boolean
   refusal?: string
 }
 
 export async function deleteRepo(id: number): Promise<RepoDeleteResult> {
-  return fetchWrapper<RepoDeleteResult>(`${API_BASE_URL}/api/repos/${id}`, {
+  return fetchWrapper<RepoDeleteResult>(`${API_BASE_URL}/api/bff/repos/${id}`, {
     method: 'DELETE',
   })
 }
@@ -119,11 +160,12 @@ export async function updateRepoGitCredential(id: number, credentialId?: string)
 }
 
 export async function renameRepo(id: number, name: string | null): Promise<Repo> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos/${id}`, {
+  const body = await fetchWrapper<{ repo: Repo }>(`${API_BASE_URL}/api/bff/repos/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: name ?? '' }),
   })
+  return body.repo
 }
 
 export class GitAuthError extends Error {
@@ -196,7 +238,7 @@ export async function downloadRepo(id: number, repoName: string, options?: Downl
 }
 
 export async function updateRepoOrder(order: number[]): Promise<void> {
-  return fetchWrapperVoid(`${API_BASE_URL}/api/repos/order`, {
+  return fetchWrapperVoid(`${API_BASE_URL}/api/bff/repos/order`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ order }),

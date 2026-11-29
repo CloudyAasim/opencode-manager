@@ -327,7 +327,7 @@ describe('backend entrypoint', () => {
     expect(response.status).toBe(200)
     expect(body.name).toBe('OpenCode WebUI')
     expect(body.status).toBe('running')
-    expect(body.endpoints.repos).toBe('/api/repos')
+    expect(body.endpoints.repos).toBe('/api/bff/repos')
   })
 
   it.each(['opencode.jsonc', 'config.json'])('does not seed opencode.json when %s already exists', async (name) => {

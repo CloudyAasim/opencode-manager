@@ -19,6 +19,7 @@ import { isWithinRoots } from '../../auth/access-scope'
 import { parseUploadManifest, readUploadedManifestFiles } from '../upload-utils'
 import { fail, handle, ok } from '../api-v1/respond'
 import type { Session } from '../../auth'
+import { ProjectNotYoursError, UnattributedRequestError } from '../../utils/errors'
 import {
   createSkill,
   deleteSkill,
@@ -127,14 +128,14 @@ export function createBffSkillRoutes(database: Database) {
     handle(c, async () => {
       const principal = principalFrom(c.get('user'))
       if (!principal) {
-        return fail(c, 403, 'forbidden', 'Only a signed-in person may ask for skills')
+        throw new UnattributedRequestError()
       }
 
       const repo = repoIdOf(c, c.req.query('repoId'))
       if ('refusal' in repo) return repo.refusal
 
       if (repo.repoId !== undefined && !canAccessRepo(database, repo.repoId, principal)) {
-        return fail(c, 403, 'forbidden', 'That repository is not yours to read')
+        throw new ProjectNotYoursError()
       }
 
       const directory = c.req.query('directory')

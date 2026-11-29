@@ -115,8 +115,19 @@ describe('an existing mirror belongs to the person who mirrored it', () => {
       headers: { authorization: `Bearer ${sam.token}` },
     })
 
+    const notYoursBody = await notYours.text()
+    const doesNotExistBody = await doesNotExist.text()
+
     expect(notYours.status).toBe(doesNotExist.status)
-    expect(await notYours.text()).toBe(await doesNotExist.text())
+    // The same sentence for both, and it names the number the caller asked
+    // about - so a person who is told "no project under id 5" knows where to
+    // look, and a stranger sweeping numbers learns nothing about the numbers
+    // they did not ask about. That is what the invariant is: the difference
+    // between the two answers is the caller's own number, and nothing else.
+    expect(notYoursBody).toMatch(/^\{"error":"No project is known under id \d+"\}$/)
+    expect(notYoursBody).toContain(String(repoId))
+    expect(doesNotExistBody).toMatch(/^\{"error":"No project is known under id \d+"\}$/)
+    expect(doesNotExistBody).toContain('999999')
   })
 
   it('does not answer a mirror-target plan for another tenant', async () => {

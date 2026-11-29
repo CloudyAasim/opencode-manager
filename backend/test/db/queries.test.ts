@@ -122,7 +122,11 @@ describe('Database Queries', () => {
         defaultBranch: 'main',
         cloneStatus: 'ready',
         clonedAt: clonedAt,
-        lastPulled: null,
+        // A column that holds nothing comes back as null from the database,
+        // and the shape says `string | undefined` - so the row is answered as
+        // "there is no such thing" rather than as a null the client's own
+        // shape never promised.
+        lastPulled: undefined,
         lastAccessedAt: lastAccessedAt,
         userId: null,
         isWorktree: undefined,
@@ -236,7 +240,7 @@ describe('Database Queries', () => {
       }
       mockDb.prepare.mockReturnValue(stmt)
 
-      expect(() => db.updateLastAccessed(mockDb, 999)).toThrow('Repository with id 999 not found')
+      expect(() => db.updateLastAccessed(mockDb, 999)).toThrow('No project is known under id 999')
     })
   })
 

@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 import type { Repo, CreateRepoInput } from '../types/repo'
 import { getReposPath } from '@opencode-manager/shared/config/env'
 import { ASSISTANT_REPO_ID, ASSISTANT_REPO_PATH, getRepoDisplayName } from '@opencode-manager/shared/utils'
-import { RepositoryNotFoundError, ServiceUnavailableError } from '../utils/errors'
+import { ProjectNotFoundError, ServiceUnavailableError } from '../utils/errors'
 import { getErrorMessage } from '../utils/error-utils'
 import path from 'path'
 
@@ -28,19 +28,24 @@ const REPO_GIT_CREDENTIAL_SETTING_KEY = 'gitCredentialId'
 function rowToRepo(row: RepoRow): Repo {
   const fullPath = row.source_path || path.join(getReposPath(), row.local_path)
 
+  // A column that holds nothing comes back as null, and null is not the same
+  // as "there is no such thing": the shape says `string | undefined`, and a
+  // row that says otherwise would be answered by the layer as a contract
+  // failure - or, without the layer, would go out on the wire as a null that
+  // the client's own shape never promised.
   return {
     id: row.id,
     name: row.name ?? undefined,
-    repoUrl: row.repo_url,
+    repoUrl: row.repo_url ?? undefined,
     localPath: row.local_path,
     fullPath,
-    sourcePath: row.source_path,
-    branch: row.branch,
+    sourcePath: row.source_path ?? undefined,
+    branch: row.branch ?? undefined,
     defaultBranch: row.default_branch,
     cloneStatus: row.clone_status as Repo['cloneStatus'],
     clonedAt: row.cloned_at,
-    lastPulled: row.last_pulled,
-    lastAccessedAt: row.last_accessed_at,
+    lastPulled: row.last_pulled ?? undefined,
+    lastAccessedAt: row.last_accessed_at ?? undefined,
     userId: row.user_id ?? null,
     isWorktree: row.is_worktree ? Boolean(row.is_worktree) : undefined,
     isLocal: row.is_local ? Boolean(row.is_local) : undefined,
@@ -395,7 +400,7 @@ export function updateRepoStatus(db: Database, id: number, cloneStatus: Repo['cl
   const stmt = db.prepare('UPDATE repos SET clone_status = ? WHERE id = ?')
   const result = stmt.run(cloneStatus, id)
   if (result.changes === 0) {
-    throw new RepositoryNotFoundError(id)
+    throw new ProjectNotFoundError(id)
   }
 }
 
@@ -403,7 +408,7 @@ export function updateLastPulled(db: Database, id: number): void {
   const stmt = db.prepare('UPDATE repos SET last_pulled = ? WHERE id = ?')
   const result = stmt.run(Date.now(), id)
   if (result.changes === 0) {
-    throw new RepositoryNotFoundError(id)
+    throw new ProjectNotFoundError(id)
   }
 }
 
@@ -411,7 +416,7 @@ export function updateLastAccessed(db: Database, id: number): void {
   const stmt = db.prepare('UPDATE repos SET last_accessed_at = ? WHERE id = ?')
   const result = stmt.run(Date.now(), id)
   if (result.changes === 0) {
-    throw new RepositoryNotFoundError(id)
+    throw new ProjectNotFoundError(id)
   }
 }
 
@@ -419,7 +424,7 @@ export function updateRepoBranch(db: Database, id: number, branch: string): void
   const stmt = db.prepare('UPDATE repos SET branch = ? WHERE id = ?')
   const result = stmt.run(branch, id)
   if (result.changes === 0) {
-    throw new RepositoryNotFoundError(id)
+    throw new ProjectNotFoundError(id)
   }
 }
 
@@ -427,7 +432,7 @@ export function updateRepoName(db: Database, id: number, name: string | null): v
   const stmt = db.prepare('UPDATE repos SET name = ? WHERE id = ?')
   const result = stmt.run(name, id)
   if (result.changes === 0) {
-    throw new RepositoryNotFoundError(id)
+    throw new ProjectNotFoundError(id)
   }
 }
 

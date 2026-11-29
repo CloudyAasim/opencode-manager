@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ChunkedFileInfoSchema, FileInfoSchema } from '../schemas/files'
 import { BrowseDirectoryResponseSchema } from '../schemas/filesystem'
+import { DiscoverReposResponseSchema, RepoSchema } from '../schemas/repo'
 import { SkillScopeSchema } from '../schemas/skills'
 import {
   AgentConfigurationSchema,
@@ -617,4 +618,109 @@ export const BffSkillInstallResponseSchema = z.object({
   restartRequired: z.boolean(),
 })
 export type BffSkillInstallResponse = z.infer<typeof BffSkillInstallResponseSchema>
+
+/**
+ * One project, as the layer names it.
+ *
+ * `currentBranch` is what the branch is right now, not what it was when the
+ * project was added - the two come apart the moment somebody checks out
+ * something else, and a project that says "main" while the working copy is on
+ * a feature branch is a project the app will send the wrong work to.
+ *
+ * The shape is the manager's own: a project is a project whichever backend
+ * stores it, so there is nothing to translate here.
+ */
+export const BffRepoSchema = RepoSchema.extend({
+  currentBranch: z.string().optional(),
+  /**
+   * The workspace this checkout is, when it is a workspace rather than a
+   * checkout of its own.
+   *
+   * A sibling list is not only checkouts: the agent's own worktrees sit next
+   * to them, and a client that draws one has to be able to say which is which.
+   * So the three fields that tell a workspace apart are part of the shape, and
+   * they are optional because most projects are not workspaces.
+   */
+  workspaceId: z.string().optional(),
+  workspaceType: z.string().optional(),
+  workspaceName: z.string().optional(),
+})
+export type BffRepo = z.infer<typeof BffRepoSchema>
+
+/**
+ * The projects.
+ *
+ * It comes back under the name of what it is, like everything else in this
+ * layer: a listing that is a bare array is a shape the client has to learn
+ * twice - once here and once wherever else a list of things comes back.
+ */
+export const BffRepoListResponseSchema = z.object({
+  repos: z.array(BffRepoSchema),
+})
+export type BffRepoListResponse = z.infer<typeof BffRepoListResponseSchema>
+
+/**
+ * One project.
+ */
+export const BffRepoResponseSchema = z.object({
+  repo: BffRepoSchema,
+})
+export type BffRepoResponse = z.infer<typeof BffRepoResponseSchema>
+
+/**
+ * The other checkouts of the same project.
+ */
+export const BffRepoSiblingsResponseSchema = z.object({
+  siblings: z.array(BffRepoSchema),
+})
+export type BffRepoSiblingsResponse = z.infer<typeof BffRepoSiblingsResponseSchema>
+
+/**
+ * A project that is no longer there.
+ *
+ * The delete still happened and the person still asked for it, so it is not a
+ * failure. But "deleted, and the conversations are definitely gone" and
+ * "deleted, and some conversations are still on disk" must not look the same
+ * - a leftover conversation is exactly what comes back if the project is
+ * added again. The same for a row whose stored path was refused: it leaves
+ * the list, and the files it pointed at stay.
+ */
+export const BffRepoDeleteResponseSchema = z.object({
+  deleted: z.literal(true),
+  sessionsDeleted: z.number().int().nonnegative(),
+  sessionsPurgeIncomplete: z.boolean(),
+  filesRemoved: z.boolean(),
+  refusal: z.string().optional(),
+})
+export type BffRepoDeleteResponse = z.infer<typeof BffRepoDeleteResponseSchema>
+
+/**
+ * The order the projects are in.
+ */
+export const BffRepoOrderResponseSchema = z.object({
+  ordered: z.literal(true),
+})
+export type BffRepoOrderResponse = z.infer<typeof BffRepoOrderResponseSchema>
+
+/**
+ * The order the projects are in, as it is asked for.
+ *
+ * It is the list of the projects' numbers, in the order they should come. The
+ * projects that are not in the list are not thrown away - they keep their own
+ * order, behind the ones that are - so a client that moves one project does
+ * not have to know about all the others to move it.
+ */
+export const BffRepoOrderRequestSchema = z.object({
+  order: z.array(z.number().int()),
+})
+export type BffRepoOrderRequest = z.infer<typeof BffRepoOrderRequestSchema>
+
+/**
+ * The projects that were found on disk.
+ */
+export const BffRepoDiscoverResponseSchema = z.object({
+  discovered: DiscoverReposResponseSchema,
+})
+export type BffRepoDiscoverResponse = z.infer<typeof BffRepoDiscoverResponseSchema>
+
 

@@ -108,7 +108,7 @@ export function ScheduleJobDialog({ open, onOpenChange, job, isSaving, onSubmit,
     staleTime: 5 * 60 * 1000,
   })
 
-  const { data: repos = [] } = useQuery<Repo[]>({
+  const { data: repos, error: reposError } = useQuery<Repo[]>({
     queryKey: ['repos'],
     queryFn: listRepos,
     enabled: open && !!showRepoSelector,
@@ -144,7 +144,7 @@ export function ScheduleJobDialog({ open, onOpenChange, job, isSaving, onSubmit,
       label: ASSISTANT_REPO_NAME,
       description: t('schedules.scheduleDialog.builtInAssistant'),
     }
-    const repoEntries = repos
+    const repoEntries = (repos ?? [])
       .filter((repo) => repo.cloneStatus === 'ready')
       .map((repo) => ({
         value: repo.id.toString(),
@@ -354,6 +354,7 @@ export function ScheduleJobDialog({ open, onOpenChange, job, isSaving, onSubmit,
             repoId={selectedRepoId}
             onRepoChange={onRepoChange}
             repoOptions={repoOptions}
+            reposError={reposError}
             allowExternalDirectory={allowExternalDirectory}
             onAllowExternalDirectoryChange={setAllowExternalDirectory}
             allowQuestions={allowQuestions}

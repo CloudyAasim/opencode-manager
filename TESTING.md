@@ -135,7 +135,7 @@ await installApiMocks(page, {
 
 可注入项：
 
-- `repos` — `/api/repos` 与 `/api/repos/:id` 的返回，不存在的 id 返回 404
+- `repos` — `/api/bff/repos` 与 `/api/bff/repos/:id` 的返回，不存在的 id 返回 404
 - `sessionsByDirectory` — 按目录分组的会话列表
 - `latency.{repoMs,sessionsMs,sessionMs,messagesMs}` — 各接口延迟
 - `sessionDetailStatus` — 强制 `/api/opencode/session/:id` 返回指定状态码

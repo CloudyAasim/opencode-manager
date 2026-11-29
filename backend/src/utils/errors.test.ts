@@ -3,7 +3,7 @@ import {
   ValidationError,
   NotFoundError,
   ConflictError,
-  RepositoryNotFoundError,
+  ProjectNotFoundError,
   ForbiddenError,
   UnauthorizedError,
   UnprocessableError,
@@ -15,7 +15,7 @@ import {
   isServiceError,
   statusCodeFor,
   serviceErrorToResponse,
-  repoNotFoundResponse,
+  projectNotFoundResponse,
 } from './errors'
 
 describe('ServiceError hierarchy', () => {
@@ -55,15 +55,15 @@ describe('ServiceError hierarchy', () => {
 
   it('keeps the subclass name on the error instance', () => {
     expect(new ValidationError('x').name).toBe('ValidationError')
-    expect(new RepositoryNotFoundError(7).name).toBe('RepositoryNotFoundError')
+    expect(new ProjectNotFoundError(7).name).toBe('ProjectNotFoundError')
     expect(new SkillNotFoundError('a', 'b').name).toBe('SkillNotFoundError')
   })
 
-  it('RepositoryNotFoundError carries a useful message and 404 status', () => {
-    const err = new RepositoryNotFoundError(42)
+  it('ProjectNotFoundError carries the one sentence and a 404 status', () => {
+    const err = new ProjectNotFoundError(42)
     expect(err).toBeInstanceOf(NotFoundError)
     expect(err.statusCode).toBe(404)
-    expect(err.message).toBe('Repository with id 42 not found')
+    expect(err.message).toBe('No project is known under id 42')
   })
 
   it('isServiceError narrows correctly', () => {
@@ -92,12 +92,13 @@ describe('ServiceError hierarchy', () => {
     expect(res.body.error).toBe('bad input')
   })
 
-  it('repoNotFoundResponse returns the standard 404 body', () => {
+  it('projectNotFoundResponse returns the standard 404 body', () => {
     const c = { json: (body: unknown, status: number) => ({ body, status }) }
-    const res = repoNotFoundResponse(
-      c as unknown as Parameters<typeof repoNotFoundResponse>[0],
+    const res = projectNotFoundResponse(
+      c as unknown as Parameters<typeof projectNotFoundResponse>[0],
+      42,
     ) as unknown as unknown as { body: { error: string }; status: number }
     expect(res.status).toBe(404)
-    expect(res.body.error).toBe('Repo not found')
+    expect(res.body.error).toBe('No project is known under id 42')
   })
 })

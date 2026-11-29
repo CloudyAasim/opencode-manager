@@ -20,7 +20,7 @@ export function RepoSwitcher() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { data: repos } = useQuery({ queryKey: ['repos'], queryFn: listRepos })
+  const { data: repos, error: reposError } = useQuery({ queryKey: ['repos'], queryFn: listRepos })
 
   const activeId = repoIdFromPath(pathname)
   const active = repos?.find((repo) => repo.id === activeId)
@@ -38,6 +38,17 @@ export function RepoSwitcher() {
         <DropdownMenuItem onSelect={() => navigate('/')}>
           {t('shell.repo.all')}
         </DropdownMenuItem>
+        {/*
+          A refused listing is not an empty one. A switcher that shows no
+          projects because the server would not answer is telling the person
+          there are none - so the refusal goes where the projects would have
+          gone, and the sentence is the server's.
+        */}
+        {reposError && (
+          <DropdownMenuItem disabled>
+            {reposError.message}
+          </DropdownMenuItem>
+        )}
         {(repos ?? []).map((repo) => (
           <DropdownMenuItem key={repo.id} onSelect={() => navigate(`/repos/${repo.id}`)}>
             <span className="truncate">{repo.name || repo.localPath}</span>

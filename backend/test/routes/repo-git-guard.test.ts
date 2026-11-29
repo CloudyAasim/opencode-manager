@@ -89,7 +89,8 @@ function appAs(user: { id: string; role: 'admin' | 'user'; username: string } | 
     const user = (c as unknown as { get: (k: string) => { id: string; role: string } | undefined }).get('user')
     const principal = principalFrom(user)
     if (principal !== null && !canAccessRepo(db, id, principal)) {
-      return c.json({ error: 'Repository not found' }, 404)
+      const { projectNotFoundResponse } = await import('../../src/utils/errors')
+      return projectNotFoundResponse(c as unknown as { json: (body: { error: string }, status: number) => Response }, id)
     }
     return next()
   })
@@ -101,7 +102,8 @@ function appAs(user: { id: string; role: 'admin' | 'user'; username: string } | 
     const user = (c as unknown as { get: (k: string) => { id: string; role: string } | undefined }).get('user')
     const principal = principalFrom(user)
     if (principal !== null && !canAccessRepo(db, id, principal)) {
-      return c.json({ error: 'Repository not found' }, 404)
+      const { projectNotFoundResponse } = await import('../../src/utils/errors')
+      return projectNotFoundResponse(c as unknown as { json: (body: { error: string }, status: number) => Response }, id)
     }
     return next()
   })

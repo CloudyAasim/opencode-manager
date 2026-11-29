@@ -18,6 +18,10 @@ export default defineConfig({
       '**/node_modules/**',
       '**/dist/**',
       'src/routes/repos.test.ts',
+      // The projects family moved behind the layer, and its tests moved with
+      // it. They are Bun tests for the same reason: they mock a module the
+      // way the product does, and this runner cannot do that.
+      'src/routes/bff/repos.test.ts',
       // Runs under Bun, not under this runner: the transport it checks is
       // the one the product ships on, and Node opens sockets Node opens.
       'src/ipc/ipc-transport.test.ts',

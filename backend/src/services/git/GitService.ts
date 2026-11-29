@@ -1,5 +1,5 @@
 import { GitAuthService } from '../git-auth'
-import { NotFoundError, RepositoryNotFoundError, ServiceUnavailableError, ValidationError } from '../../utils/errors'
+import { ProjectNotFoundError, ServiceUnavailableError, ValidationError } from '../../utils/errors'
 import { executeCommand } from '../../utils/process'
 import { logger } from '../../utils/logger'
 import { getErrorMessage } from '../../utils/error-utils'
@@ -33,7 +33,7 @@ export class GitService {
     try {
       const repo = getRepoById(database, repoId)
       if (!repo) {
-        throw new NotFoundError('Repository not found')
+        throw new ProjectNotFoundError(repoId)
       }
 
       const repoPath = repo.fullPath
@@ -64,7 +64,7 @@ export class GitService {
   async getFileDiff(repoId: number, filePath: string, database: Database, options?: GitDiffOptions & { includeStaged?: boolean }): Promise<FileDiffResponse> {
     const repo = getRepoById(database, repoId)
     if (!repo) {
-      throw new RepositoryNotFoundError(repoId)
+      throw new ProjectNotFoundError(repoId)
     }
 
     const repoPath = path.resolve(repo.fullPath)
@@ -99,7 +99,7 @@ export class GitService {
     try {
       const repo = getRepoById(database, repoId)
       if (!repo) {
-        throw new RepositoryNotFoundError(repoId)
+        throw new ProjectNotFoundError(repoId)
       }
 
       const repoPath = path.resolve(repo.fullPath)
@@ -153,7 +153,7 @@ export class GitService {
     try {
       const repo = getRepoById(database, repoId)
       if (!repo) {
-        throw new RepositoryNotFoundError(repoId)
+        throw new ProjectNotFoundError(repoId)
       }
 
       const repoPath = path.resolve(repo.fullPath)
@@ -204,7 +204,7 @@ export class GitService {
     try {
       const repo = getRepoById(database, repoId)
       if (!repo) {
-        throw new NotFoundError('Repository not found')
+        throw new ProjectNotFoundError(repoId)
       }
 
       const repoPath = repo.fullPath
@@ -237,7 +237,7 @@ export class GitService {
     try {
       const repo = getRepoById(database, repoId)
       if (!repo) {
-        throw new NotFoundError('Repository not found')
+        throw new ProjectNotFoundError(repoId)
       }
 
       const repoPath = repo.fullPath
@@ -261,7 +261,7 @@ export class GitService {
     try {
       const repo = getRepoById(database, repoId)
       if (!repo) {
-        throw new NotFoundError('Repository not found')
+        throw new ProjectNotFoundError(repoId)
       }
 
       const repoPath = repo.fullPath
@@ -287,7 +287,7 @@ export class GitService {
     try {
       const repo = getRepoById(database, repoId)
       if (!repo) {
-        throw new NotFoundError('Repository not found')
+        throw new ProjectNotFoundError(repoId)
       }
 
       const repoPath = repo.fullPath
@@ -443,7 +443,7 @@ export class GitService {
     try {
       const repo = getRepoById(database, repoId)
       if (!repo) {
-        throw new RepositoryNotFoundError(repoId)
+        throw new ProjectNotFoundError(repoId)
       }
 
       const repoPath = path.resolve(repo.fullPath)
@@ -497,7 +497,7 @@ export class GitService {
     try {
       const repo = getRepoById(database, repoId)
       if (!repo) {
-        throw new RepositoryNotFoundError(repoId)
+        throw new ProjectNotFoundError(repoId)
       }
 
       const repoPath = path.resolve(repo.fullPath)
@@ -562,7 +562,7 @@ export class GitService {
     try {
       const repo = getRepoById(database, repoId)
       if (!repo) {
-        throw new NotFoundError('Repository not found')
+        throw new ProjectNotFoundError(repoId)
       }
 
       const repoPath = repo.fullPath
@@ -581,7 +581,7 @@ export class GitService {
   async push(repoId: number, options: { setUpstream?: boolean }, database: Database): Promise<string> {
     const repo = getRepoById(database, repoId)
     if (!repo) {
-      throw new NotFoundError('Repository not found')
+      throw new ProjectNotFoundError(repoId)
     }
 
     const fullPath = path.resolve(repo.fullPath)
@@ -611,7 +611,7 @@ export class GitService {
   async fetch(repoId: number, database: Database): Promise<string> {
     const repo = getRepoById(database, repoId)
     if (!repo) {
-      throw new NotFoundError('Repository not found')
+      throw new ProjectNotFoundError(repoId)
     }
 
     const fullPath = path.resolve(repo.fullPath)
@@ -629,7 +629,7 @@ export class GitService {
   async pull(repoId: number, database: Database): Promise<string> {
     const repo = getRepoById(database, repoId)
     if (!repo) {
-      throw new NotFoundError('Repository not found')
+      throw new ProjectNotFoundError(repoId)
     }
 
     const fullPath = path.resolve(repo.fullPath)
@@ -647,7 +647,7 @@ export class GitService {
   async getBranches(repoId: number, database: Database): Promise<GitBranch[]> {
     const repo = getRepoById(database, repoId)
     if (!repo) {
-      throw new NotFoundError('Repository not found')
+      throw new ProjectNotFoundError(repoId)
     }
 
     const fullPath = path.resolve(repo.fullPath)
@@ -724,7 +724,7 @@ export class GitService {
     try {
       const repo = getRepoById(database, repoId)
       if (!repo) {
-        throw new NotFoundError('Repository not found')
+        throw new ProjectNotFoundError(repoId)
       }
 
       const fullPath = path.resolve(repo.fullPath)
@@ -743,7 +743,7 @@ export class GitService {
   async createBranch(repoId: number, branchName: string, database: Database): Promise<string> {
     const repo = getRepoById(database, repoId)
     if (!repo) {
-      throw new NotFoundError('Repository not found')
+      throw new ProjectNotFoundError(repoId)
     }
 
     const fullPath = path.resolve(repo.fullPath)
@@ -757,7 +757,7 @@ export class GitService {
   async switchBranch(repoId: number, branchName: string, database: Database): Promise<string> {
     const repo = getRepoById(database, repoId)
     if (!repo) {
-      throw new NotFoundError('Repository not found')
+      throw new ProjectNotFoundError(repoId)
     }
 
     const fullPath = path.resolve(repo.fullPath)

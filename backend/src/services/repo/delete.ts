@@ -1,7 +1,7 @@
 import { getRepoById, deleteRepo } from '../../db/queries'
 import type { Database } from 'bun:sqlite'
 import { reposBase } from '../repo-paths'
-import { NotFoundError } from '../../utils/errors'
+import { ProjectNotFoundError } from '../../utils/errors'
 import { getErrorMessage } from '../../utils/error-utils'
 import { logger } from '../../utils/logger'
 import { removeRecursive } from '../../utils/fs-safe'
@@ -25,7 +25,7 @@ export async function deleteRepoFiles(
 ): Promise<DeleteRepoFilesResult> {
   const repo = getRepoById(database, repoId)
   if (!repo) {
-    throw new NotFoundError(`Repo not found: ${repoId}`)
+    throw new ProjectNotFoundError(repoId)
   }
 
   const base = reposBase()

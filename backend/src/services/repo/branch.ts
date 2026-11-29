@@ -5,7 +5,7 @@ import type { Repo } from '../../types/repo'
 import { logger } from '../../utils/logger'
 import type { GitAuthService } from '../git-auth'
 import path from 'path'
-import { NotFoundError } from '../../utils/errors'
+import { ProjectNotFoundError } from '../../utils/errors'
 import { hasCommits } from './paths'
 
 export async function safeGetCurrentBranch(repoPath: string, env: Record<string, string>): Promise<string | null> {
@@ -74,7 +74,7 @@ export async function switchBranch(
 ): Promise<void> {
   const repo = getRepoById(database, repoId)
   if (!repo) {
-    throw new NotFoundError(`Repo not found: ${repoId}`)
+    throw new ProjectNotFoundError(repoId)
   }
   
   try {
@@ -104,7 +104,7 @@ export async function switchBranch(
 export async function createBranch(database: Database, gitAuthService: GitAuthService, repoId: number, branch: string): Promise<void> {
   const repo = getRepoById(database, repoId)
   if (!repo) {
-    throw new NotFoundError(`Repo not found: ${repoId}`)
+    throw new ProjectNotFoundError(repoId)
   }
   
   try {
@@ -134,7 +134,7 @@ export async function pullRepo(
 ): Promise<void> {
   const repo = getRepoById(database, repoId)
   if (!repo) {
-    throw new NotFoundError(`Repo not found: ${repoId}`)
+    throw new ProjectNotFoundError(repoId)
   }
   
   if (repo.isLocal) {

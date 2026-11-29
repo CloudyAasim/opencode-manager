@@ -463,7 +463,7 @@ describe('repo service real git', () => {
     it('rejects switching an unknown repo', async () => {
       const { switchBranch } = await import('../../src/services/repo')
 
-      await expect(switchBranch(db, gitAuth, 9999, 'main')).rejects.toThrow(/Repo not found/)
+      await expect(switchBranch(db, gitAuth, 9999, 'main')).rejects.toThrow(/No project is known under id/)
     })
   })
 
@@ -483,7 +483,7 @@ describe('repo service real git', () => {
     it('rejects creating a branch for an unknown repo', async () => {
       const { createBranch } = await import('../../src/services/repo')
 
-      await expect(createBranch(db, gitAuth, 9999, 'main')).rejects.toThrow(/Repo not found/)
+      await expect(createBranch(db, gitAuth, 9999, 'main')).rejects.toThrow(/No project is known under id/)
     })
   })
 
@@ -495,7 +495,10 @@ describe('repo service real git', () => {
       const repo = registerLocalRepo(path.basename(repoPath))
 
       await expect(pullRepo(db, gitAuth, repo.id)).resolves.toBeUndefined()
-      expect(getRepoById(db, repo.id)?.lastPulled).toBeNull()
+      // A column that holds nothing comes back as null from the database, and
+      // the row is answered as "there is no such thing" - the shape says
+      // `number | undefined`, and a null is a value it never promised.
+      expect(getRepoById(db, repo.id)?.lastPulled).toBeUndefined()
     })
 
     it('pulls a remote-backed repo and records the pull time', async () => {
@@ -541,7 +544,7 @@ describe('repo service real git', () => {
     it('rejects pulling an unknown repo', async () => {
       const { pullRepo } = await import('../../src/services/repo')
 
-      await expect(pullRepo(db, gitAuth, 9999)).rejects.toThrow(/Repo not found/)
+      await expect(pullRepo(db, gitAuth, 9999)).rejects.toThrow(/No project is known under id/)
     })
   })
 
@@ -584,7 +587,7 @@ describe('repo service real git', () => {
     it('rejects deleting an unknown repo', async () => {
       const { deleteRepoFiles } = await import('../../src/services/repo')
 
-      await expect(deleteRepoFiles(db, 9999)).rejects.toThrow(/Repo not found/)
+      await expect(deleteRepoFiles(db, 9999)).rejects.toThrow(/No project is known under id/)
     })
   })
 

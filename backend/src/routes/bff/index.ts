@@ -16,6 +16,10 @@ import { createBffSkillRoutes } from './skills'
 import { createBffMcpRoutes } from './mcp'
 import { createBffProviderAuthRoutes } from './provider-auth'
 import { createBffConfigurationRoutes } from './config'
+import { createBffRepoRoutes } from './repos'
+import type { ProjectAgentSide } from '../../services/repo/agent-side'
+import type { GitAuthService } from '../../services/git-auth'
+import type { ScheduleService } from '../../services/schedules'
 import { fail } from '../api-v1/respond'
 
 /**
@@ -79,4 +83,25 @@ export function createBffRoutes(registry: ProviderRegistry, database: Database, 
   app.route('/config', createBffConfigurationRoutes(registry, database))
 
   return app
+}
+
+/**
+ * The projects family.
+ *
+ * A project is a checkout on this server's disk, and the disk is the
+ * manager's business - so the facts about it are the manager's too, and this
+ * is handed them rather than going to look for them itself.
+ *
+ * It is mounted into the layer rather than beside it, so the projects answer
+ * in the same envelope and behind the same gate as every other family: one
+ * family, one door.
+ */
+export function mountBffRepoRoutes(
+  app: Hono<{ Variables: { session: Session['session']; user: Session['user'] } }>,
+  database: Database,
+  gitAuthService: GitAuthService,
+  scheduleService: ScheduleService,
+  agentSide: ProjectAgentSide,
+) {
+  app.route('/repos', createBffRepoRoutes(database, gitAuthService, scheduleService, agentSide))
 }

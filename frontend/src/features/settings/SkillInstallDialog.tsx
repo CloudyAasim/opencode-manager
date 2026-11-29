@@ -45,7 +45,7 @@ export function SkillInstallDialog({ open, onOpenChange, onInstalled }: SkillIns
     setOverwrite(false)
   }
 
-  const { data: repos = [] } = useQuery<Repo[]>({
+  const { data: repos, error: reposError } = useQuery<Repo[]>({
     queryKey: ['repos'],
     queryFn: listRepos,
     enabled: open,
@@ -183,6 +183,16 @@ export function SkillInstallDialog({ open, onOpenChange, onInstalled }: SkillIns
 
             {scope === 'project' && (
               <div className="space-y-2">
+                {/*
+                  A refused listing is not an empty one, so the refusal goes
+                  where the projects would have gone - and the sentence is the
+                  server's, not one the browser made up.
+                */}
+                {reposError && (
+                  <Alert variant="destructive">
+                    <AlertDescription>{reposError.message}</AlertDescription>
+                  </Alert>
+                )}
                 <Label>{t('settingsPanels.skillInstall.repository')}</Label>
                 <Select
                   value={selectedRepoId?.toString()}
@@ -192,7 +202,7 @@ export function SkillInstallDialog({ open, onOpenChange, onInstalled }: SkillIns
                     <SelectValue placeholder={t('settingsPanels.skillInstall.selectRepository')} />
                   </SelectTrigger>
                   <SelectContent>
-                    {repos.map((repo) => (
+                    {(repos ?? []).map((repo) => (
                       <SelectItem key={repo.id} value={repo.id.toString()}>
                         {getRepoDisplayName(repo)}
                       </SelectItem>

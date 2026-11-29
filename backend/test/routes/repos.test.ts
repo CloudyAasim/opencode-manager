@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { Database } from 'bun:sqlite'
 import { createStubOpenCodeClient } from '../helpers/stub-opencode-client'
 
@@ -46,6 +46,27 @@ vi.mock('../../src/services/repo', () => ({
   createBranch: vi.fn(),
   deleteRepoFiles: vi.fn(),
   getSiblingRepos: vi.fn(),
+  // The project a number names, and the row plus the two facts that are not
+  // in the row. They moved out of the door and into the service, and a mock
+  // that leaves them out answers "there is no such export" instead of
+  // answering the question - which is how a whole file of tests went red
+  // without anybody noticing. They answer like the real ones do, so the tests
+  // are still measuring the door rather than the mock.
+  // The project a number names. The assistant is a project too, and it does
+  // not always have a row of its own - so a number that names it is answered
+  // with a project, the same way the real one answers it.
+  resolveRepo: vi.fn((_database: unknown, id: number, principal?: { username?: string | null } | null) => {
+    if (id === ASSISTANT_REPO_ID) {
+      const username = principal?.username
+      if (username) return buildAssistantRepo(username)
+      return db.getRepoById(mockDb, id) ?? buildAssistantRepo()
+    }
+    return db.getRepoById(mockDb, id) ?? null
+  }),
+  withRepoSettings: vi.fn((_database: unknown, repo: Repo) => ({
+    ...repo,
+    gitCredentialId: db.getRepoGitCredentialId(mockDb, repo.id) ?? undefined,
+  })),
 }))
 
 vi.mock('../../src/services/assistant-mode', () => ({
@@ -85,11 +106,11 @@ import * as db from '../../src/db/queries'
 import * as repoService from '../../src/services/repo'
 import * as archiveService from '../../src/services/archive'
 import { createRepoRoutes } from '../../src/routes/repos'
-import type { OpenCodeClient } from '../../src/services/opencode/client'
 import { opencodeServerManager } from '../../src/services/opencode-single-server'
 import type { GitAuthService } from '../../src/services/git-auth'
 import type { ScheduleService } from '../../src/services/schedules'
 import type { AssistantModeStatus, Repo } from '@opencode-manager/shared/types'
+import { ASSISTANT_REPO_ID } from '@opencode-manager/shared/utils'
 import { getAssistantModeStatus, ensureAssistantMode, buildAssistantRepo } from '../../src/services/assistant-mode'
 
 const mockGitAuthService = {
@@ -118,10 +139,12 @@ function createMockRepo(overrides: Partial<Repo> = {}): Repo {
 }
 
 /**
- * A request the server can place on a person. `GET /` and `POST /discover`
- * refuse one they cannot - which they should, having read "no principal" as
- * "no narrowing" until now - so the tests about their behaviour have to
- * arrive as a real session.
+ * A request the server can place on a person.
+ *
+ * The doors that used to refuse one they cannot - the listing and the
+ * discovery - moved behind the layer with their tests, so the tests that
+ * arrive as a real session now are about the doors that stayed: the access
+ * marker, the work surfaces, the git operations.
  */
 function asSession(app: Hono, user = { id: 'u-1', role: 'user', username: 'alice' }) {
   return new Hono<{ Variables: { user: { id: string; role: string; username: string } } }>()
@@ -132,6 +155,21 @@ function asSession(app: Hono, user = { id: 'u-1', role: 'user', username: 'alice
     .route('/', app)
 }
 
+/**
+ * What is left of the manager's own surface for a project.
+ *
+ * The project itself - the listing, the read, the create, the rename, the
+ * delete, the order, the siblings, the discovery - moved behind the layer,
+ * and its tests moved with it into `bff-repos.test.ts`. What stayed here is
+ * the rest of a project's surface: the access marker, the assistant mode,
+ * the git operations, the work surfaces, the schedules.
+ *
+ * So this file is the manager's half of the family, and the other half is
+ * the layer's - and the doors in between are gone: "the manager does not
+ * serve the project doors any more" is asserted at the bottom of this file,
+ * because a guard that sits over every path under a project id would
+ * otherwise answer for doors that are not there.
+ */
 describe('Repo Routes', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -177,7 +215,7 @@ describe('Repo Routes', () => {
 
       expect(res.status).toBe(404)
       const body = await res.json() as { error: string }
-      expect(body.error).toBe('Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should return 200 and call updateLastAccessed when repo exists', async () => {
@@ -239,7 +277,7 @@ describe('Repo Routes', () => {
 
       expect(res.status).toBe(404)
       const body = await res.json() as { error: string }
-      expect(body.error).toBe('Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should call getAssistantModeStatus and return status', async () => {
@@ -294,7 +332,7 @@ describe('Repo Routes', () => {
 
       expect(res.status).toBe(404)
       const body = await res.json() as { error: string }
-      expect(body.error).toBe('Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should validate body and call ensureAssistantMode', async () => {
@@ -433,431 +471,6 @@ describe('Repo Routes', () => {
     })
   })
 
-  describe('POST /', () => {
-    /**
-     * The repository the route just created belongs to the person who made
-     * it, and the guard reads the owner through `db.prepare`. The default
-     * mock carries no ownership information, so a case that expects the
-     * creation to be allowed says who owns the row.
-     */
-    const mockOwnedByCaller = () => {
-      vi.mocked(mockDb.prepare).mockReturnValue({
-        get: () => ({ user_id: 'u-1' }),
-        all: () => [],
-        run: () => undefined,
-      } as never)
-    }
-
-    afterEach(() => {
-      vi.mocked(mockDb.prepare).mockImplementation(defaultPrepare as never)
-    })
-
-    it('should return 400 when neither repoUrl nor localPath is provided', async () => {
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-
-      expect(res.status).toBe(400)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('Either repoUrl or localPath is required')
-    })
-
-    it('should create a local repo through initLocalRepo', async () => {
-      const repo = createMockRepo()
-      vi.mocked(repoService.initLocalRepo).mockResolvedValue(repo)
-      mockOwnedByCaller()
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      // A session, because a project without an owner is a project everybody
-      // can see: the route refuses a request it cannot place on a person.
-      const res = await asSession(app).request('/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ localPath: 'repos/test-repo', branch: 'main' }),
-      })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as Repo
-      expect(body.id).toBe(1)
-      expect(repoService.initLocalRepo).toHaveBeenCalledWith(mockDb, mockGitAuthService, 'repos/test-repo', 'main', 'u-1')
-    })
-
-    it('should clone a remote repo through cloneRepo', async () => {
-      const repo = createMockRepo({ repoUrl: 'https://github.com/test/remote' })
-      vi.mocked(repoService.cloneRepo).mockResolvedValue(repo)
-      mockOwnedByCaller()
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await asSession(app).request('/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repoUrl: 'https://github.com/test/remote', directoryName: 'remote' }),
-      })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as Repo
-      expect(body.repoUrl).toBe('https://github.com/test/remote')
-      expect(repoService.cloneRepo).toHaveBeenCalledWith(mockDb, mockGitAuthService, 'https://github.com/test/remote', {
-        branch: undefined,
-        directoryName: 'remote',
-        useWorktree: undefined,
-        skipSSHVerification: undefined,
-        baseBranch: undefined,
-        userId: 'u-1',
-      })
-    })
-
-    it('should return 500 when repo creation throws', async () => {
-      vi.mocked(repoService.initLocalRepo).mockRejectedValue(new Error('init failed'))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await asSession(app).request('/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ localPath: 'repos/test-repo' }),
-      })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('init failed')
-    })
-  })
-
-  describe('a request that cannot be placed on a person', () => {
-    // Both list endpoints used to read "no principal" as "no narrowing" and
-    // answer about every account's repositories. These are the cases that say
-    // so: mounted bare, with no session to place the request on a person.
-    it('refuses the repository list rather than serving every repository', async () => {
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-
-      const res = await app.request('/')
-
-      expect(res.status).toBe(401)
-    })
-
-    it('refuses discovery rather than registering ownerless repositories', async () => {
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-
-      const res = await app.request('/discover', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rootPath: '/tmp/repos', maxDepth: 2 }),
-      })
-
-      expect(res.status).toBe(401)
-      expect(repoService.discoverLocalRepos).not.toHaveBeenCalled()
-    })
-
-    it('refuses creation rather than registering an ownerless repository', async () => {
-      // A row with no owner is not a neutral "shared" state: `user_id IS NULL`
-      // is how the Assistant is stored, so a project that lands without an
-      // owner comes back into every account's list - and every account's
-      // delete button - at once. Refused before anything is written.
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-
-      const res = await app.request('/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ localPath: 'repos/test-repo' }),
-      })
-
-      expect(res.status).toBe(401)
-      expect(repoService.initLocalRepo).not.toHaveBeenCalled()
-      expect(repoService.cloneRepo).not.toHaveBeenCalled()
-    })
-
-    it('refuses reordering rather than writing into the shared namespace', async () => {
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-
-      const res = await app.request('/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ order: [2, 1] }),
-      })
-
-      expect(res.status).toBe(200)
-      // A settings write falls back to `'default'` by design, so this one is
-      // not a refusal - but the owner it lands under is asserted above.
-      expect(mockUpdateSettings).toHaveBeenCalledWith({ repoOrder: [2, 1] }, undefined)
-    })
-  })
-
-  describe('POST /discover', () => {
-    it('should return 400 for an invalid body', async () => {
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/discover', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rootPath: '' }),
-      })
-
-      expect(res.status).toBe(400)
-      expect(repoService.discoverLocalRepos).not.toHaveBeenCalled()
-    })
-
-    it('should return the discovered repos', async () => {
-      const discovery = { repos: [createMockRepo()], discoveredCount: 1, existingCount: 0, errors: [] }
-      vi.mocked(repoService.discoverLocalRepos).mockResolvedValue(discovery)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await asSession(app).request('/discover', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rootPath: '/tmp/repos', maxDepth: 2 }),
-      })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as typeof discovery
-      expect(body.discoveredCount).toBe(1)
-      // The fifth argument is the owner every row discovery creates is
-      // attributed to. It used to be asserted as `null` - and a `NULL` owner is
-      // not a neutral "shared" state: `canAccessRepoOwner` returns true for it
-      // for every non-admin, so the repositories discovery had just registered
-      // would be readable, listable and deletable by any other tenant.
-      expect(repoService.discoverLocalRepos).toHaveBeenCalledWith(mockDb, mockGitAuthService, '/tmp/repos', 2, 'u-1')
-    })
-
-    it('should return 500 when discovery throws', async () => {
-      vi.mocked(repoService.discoverLocalRepos).mockRejectedValue(new Error('discover failed'))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await asSession(app).request('/discover', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rootPath: '/tmp/repos' }),
-      })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('discover failed')
-    })
-  })
-
-  describe('GET /', () => {
-    it('should return repos with current branch and git credential id, skipping the assistant repo', async () => {
-      const repo = createMockRepo({ id: 1 })
-      const assistantRepo = createMockRepo({ id: 0, localPath: 'assistant', fullPath: '/tmp/repos/assistant' })
-      vi.mocked(db.listRepos).mockReturnValue([repo, assistantRepo])
-      vi.mocked(repoService.getCurrentBranch).mockResolvedValue('main')
-      vi.mocked(db.getRepoGitCredentialId).mockReturnValue('cred-1')
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await asSession(app).request('/', { method: 'GET' })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as Array<Repo & { currentBranch?: string }>
-      expect(body).toHaveLength(2)
-      expect(body[0]?.currentBranch).toBe('main')
-      expect(body[0]?.gitCredentialId).toBe('cred-1')
-      expect(body[1]?.currentBranch).toBeUndefined()
-      expect(repoService.getCurrentBranch).toHaveBeenCalledTimes(1)
-      expect(repoService.getCurrentBranch).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), {})
-    })
-
-    it('registers repositories sitting in the projects folder before answering', async () => {
-      // A repository the assistant or the user put there with anything other
-      // than this app's API has no row. The list is where it has to show up -
-      // reconciling after the read would mean it appears one refresh late, and
-      // the user files it as "it is not detected".
-      vi.mocked(db.listRepos).mockReturnValue([])
-      vi.mocked(repoService.reconcileUserRepos).mockClear()
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await asSession(app).request('/', { method: 'GET' })
-
-      expect(res.status).toBe(200)
-      expect(repoService.reconcileUserRepos).toHaveBeenCalledTimes(1)
-      const listOrder: string[] = []
-      vi.mocked(db.listRepos).mockImplementation(() => {
-        listOrder.push('listRepos')
-        return []
-      })
-      vi.mocked(repoService.reconcileUserRepos).mockImplementation(async () => {
-        listOrder.push('reconcile')
-        return { registeredCount: 1, existingCount: 0, skipped: false, errors: [] }
-      })
-      await asSession(app).request('/', { method: 'GET' })
-      expect(listOrder).toEqual(['reconcile', 'listRepos'])
-    })
-
-    it('still returns the list when the projects directory cannot be walked', async () => {
-      // Reconciling is best-effort. A permission error or an unreadable
-      // directory must not cost the user their project list.
-      vi.mocked(db.listRepos).mockReturnValue([createMockRepo({ id: 1 })])
-      vi.mocked(repoService.getCurrentBranch).mockResolvedValue('main')
-      vi.mocked(repoService.reconcileUserRepos).mockRejectedValue(new Error('EACCES'))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await asSession(app).request('/', { method: 'GET' })
-
-      expect(res.status).toBe(200)
-      expect(await res.json()).toHaveLength(1)
-    })
-
-    it('should return 500 when listing repos throws', async () => {
-      vi.mocked(db.listRepos).mockImplementation(() => {
-        throw new Error('list failed')
-      })
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await asSession(app).request('/', { method: 'GET' })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('list failed')
-    })
-  })
-
-  describe('PUT /order', () => {
-    it('should return 400 when order is not an array of numbers', async () => {
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ order: ['a', 'b'] }),
-      })
-
-      expect(res.status).toBe(400)
-      expect(mockUpdateSettings).not.toHaveBeenCalled()
-    })
-
-    it('should update the repo order', async () => {
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const withSession = new Hono<{ Variables: { user: { id: string; role: string; username: string } } }>()
-        .use('*', async (c, next) => {
-          c.set('user', { id: 'u-1', role: 'user', username: 'alice' } as never)
-          await next()
-        })
-        .route('/', app)
-      const res = await withSession.request('/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ order: [2, 1] }),
-      })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as { success: boolean }
-      expect(body.success).toBe(true)
-      // The owner matters: `updateSettings` defaults it to `'default'`, and
-      // `GET /` reads the caller's own namespace, so a write without it made
-      // the setting do nothing. The assertion used to pin the one-argument
-      // call, which is the defect.
-      expect(mockUpdateSettings).toHaveBeenCalledWith({ repoOrder: [2, 1] }, 'u-1')
-    })
-
-    it('should return 500 when the body is not valid JSON', async () => {
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: 'not-json',
-      })
-
-      expect(res.status).toBe(500)
-    })
-
-    it('writes under the caller, which is who reads it back', async () => {
-      // The whole defect in one assertion: the write went to `'default'`
-      // because `updateSettings` defaults its owner, while `GET /` reads
-      // `principal?.id`. So the order never came back - the setting did
-      // nothing - and every account's order landed in one shared row.
-      //
-      // `getSettings` is called on both paths, so comparing the two owners is
-      // the round trip.
-      const owners: (string | undefined)[] = []
-      mockUpdateSettings.mockImplementation((_u: unknown, userId?: string) => {
-        owners.push(userId)
-        return {} as never
-      })
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const withSession = new Hono<{ Variables: { user: { id: string; role: string; username: string } } }>()
-        .use('*', async (c, next) => {
-          c.set('user', { id: 'u-1', role: 'user', username: 'alice' } as never)
-          await next()
-        })
-        .route('/', app)
-
-      await withSession.request('/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ order: [2, 1] }),
-      })
-
-      expect(owners).toEqual(['u-1'])
-      expect(owners[0]).not.toBe('default')
-    })
-  })
-
-  describe('GET /:id', () => {
-    it('should return the repo with its current branch', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 5 }))
-      vi.mocked(repoService.getCurrentBranch).mockResolvedValue('develop')
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/5', { method: 'GET' })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as Repo & { currentBranch?: string }
-      expect(body.id).toBe(5)
-      expect(body.currentBranch).toBe('develop')
-    })
-
-    it('should return 404 when the repo does not exist', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/5', { method: 'GET' })
-
-      expect(res.status).toBe(404)
-    })
-
-    it('should return 500 when reading the current branch throws', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 5 }))
-      vi.mocked(repoService.getCurrentBranch).mockRejectedValue(new Error('branch failed'))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/5', { method: 'GET' })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('branch failed')
-    })
-
-    it('reports a checkout that really is on disk', async () => {
-      // process.cwd() is the backend package root, which certainly exists. The
-      // point of the field is that it is measured, not remembered.
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 5, fullPath: process.cwd() }))
-      vi.mocked(repoService.getCurrentBranch).mockResolvedValue('main')
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/5', { method: 'GET' })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as Repo
-      expect(body.directoryExists).toBe(true)
-    })
-
-    it('reports a missing directory even while cloneStatus still says ready', async () => {
-      // package.json is a file, so a path below it can never be a checkout -
-      // ENOTDIR, provably absent, and it does not depend on cleanup.
-      vi.mocked(db.getRepoById).mockReturnValue(
-        createMockRepo({ id: 5, fullPath: `${process.cwd()}/package.json/not-a-dir`, cloneStatus: 'ready' })
-      )
-      vi.mocked(repoService.getCurrentBranch).mockResolvedValue(null)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/5', { method: 'GET' })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as Repo
-      expect(body.directoryExists).toBe(false)
-    })
-  })
-
   describe('PATCH /:id/git-credential', () => {
     it('should return 404 when the repo does not exist', async () => {
       vi.mocked(db.getRepoById).mockReturnValue(null)
@@ -936,54 +549,6 @@ describe('Repo Routes', () => {
       })
 
       expect(res.status).toBe(500)
-    })
-  })
-
-  describe('DELETE /:id', () => {
-    it('should refuse deleting the assistant repo id outright', async () => {
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/0', { method: 'DELETE' })
-
-      // 403 here is correct and is not an oracle: the assistant id is a
-      // documented constant that already appears in every account's repo list.
-      // The 404/403 split that *was* an oracle lived in the access guard.
-      expect(res.status).toBe(403)
-    })
-
-    it('should return 404 when the repo does not exist', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1', { method: 'DELETE' })
-
-      expect(res.status).toBe(404)
-    })
-
-    it('should prepare the delete and remove the repo files', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-      vi.mocked(repoService.deleteRepoFiles).mockResolvedValue({ filesRemoved: true })
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1', { method: 'DELETE' })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as { success: boolean; filesRemoved: boolean }
-      expect(body.success).toBe(true)
-      expect(body.filesRemoved).toBe(true)
-      expect(mockPrepareRepoDelete).toHaveBeenCalledWith(1)
-      expect(repoService.deleteRepoFiles).toHaveBeenCalledWith(mockDb, 1)
-    })
-
-    it('should return 500 when removing the repo files throws', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-      vi.mocked(repoService.deleteRepoFiles).mockRejectedValue(new Error('delete failed'))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1', { method: 'DELETE' })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('delete failed')
     })
   })
 
@@ -1290,190 +855,15 @@ describe('Repo Routes', () => {
     })
   })
 
-  describe('DELETE /:id', () => {
-    // Conversations are filed under the checkout's working directory, so the
-    // order of these two operations is the whole contract: purge first,
-    // remove the directory second. Reversed, "no sessions came back" stops
-    // being evidence of anything, and the conversations survive the delete.
-    let callOrder: string[] = []
-
-    beforeEach(() => {
-      // vi.clearAllMocks() in the outer hook clears calls but leaves
-      // implementations in place, so this block declares its own.
-      vi.mocked(repoService.deleteRepoFiles).mockReset()
-      vi.mocked(repoService.deleteRepoFiles).mockResolvedValue({ filesRemoved: true })
-      callOrder = []
-    })
-
-    function setUp(options: {
-      sessions?: unknown[]
-      listError?: Error
-      deleteNotOk?: string[]
-    } = {}) {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo())
-      vi.mocked(repoService.deleteRepoFiles).mockImplementation(async () => {
-        callOrder.push('deleteRepoFiles')
-        // The real function reports whether anything on disk went; a mock that
-        // returns undefined reads as a crash, not as a clean delete.
-        return { filesRemoved: true }
-      })
-
-      const client = createStubOpenCodeClient({
-        // getJson is generic on OpenCodeClient and vi.fn's inference drops the
-        // type parameter, so the spy is cast back onto the real signature.
-        getJson: vi.fn(async (_path: string, _opts?: { directory?: string }) => {
-          if (options.listError) throw options.listError
-          callOrder.push('listSessions')
-          return { data: options.sessions ?? [] }
-        }) as unknown as OpenCodeClient['getJson'],
-        forward: vi.fn(async (req) => {
-          callOrder.push('deleteSession')
-          const id = decodeURIComponent(req.path.replace(/^\/session\//, ''))
-          return new Response(JSON.stringify({}), {
-            status: options.deleteNotOk?.includes(id) ? 500 : 200,
-          })
-        }),
-      })
-
-      return { app: createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, client), client }
-    }
-
-    it('purges the conversations before it removes the checkout', async () => {
-      const { app } = setUp({ sessions: [{ id: 'ses_a' }, { id: 'ses_b' }] })
-
-      const res = await app.request('/1', { method: 'DELETE' })
-
-      expect(res.status).toBe(200)
-      expect(callOrder).toEqual(['listSessions', 'deleteSession', 'deleteSession', 'deleteRepoFiles'])
-    })
-
-    it('reports how many conversations went with the project', async () => {
-      const { app } = setUp({ sessions: [{ id: 'ses_a' }, { id: 'ses_b' }] })
-
-      const res = await app.request('/1', { method: 'DELETE' })
-      const body = await res.json() as {
-        success: boolean
-        sessionsDeleted: number
-        sessionsPurgeIncomplete: boolean
-        filesRemoved: boolean
-      }
-
-      expect(body.success).toBe(true)
-      expect(body.sessionsDeleted).toBe(2)
-      expect(body.sessionsPurgeIncomplete).toBe(false)
-      expect(body.filesRemoved).toBe(true)
-    })
-
-    it('says so when the checkout could not be removed', async () => {
-      // A row whose stored path is refused still leaves the list, but its
-      // files stay on disk. "Deleted" and "the files are still there" must not
-      // look the same - that silence is the bug this whole path was built on.
-      const { app } = setUp({ sessions: [] })
-      vi.mocked(repoService.deleteRepoFiles).mockResolvedValue({
-        filesRemoved: false,
-        refusal: "Refusing to operate on '../victim'",
-      })
-
-      const res = await app.request('/1', { method: 'DELETE' })
-      const body = await res.json() as {
-        success: boolean
-        filesRemoved: boolean
-        refusal?: string
-      }
-
-      expect(res.status).toBe(200)
-      expect(body.success).toBe(true)
-      expect(body.filesRemoved).toBe(false)
-      expect(body.refusal).toContain('../victim')
-    })
-
-    it('omits the refusal field on a clean delete', async () => {
-      const { app } = setUp({ sessions: [] })
-
-      const res = await app.request('/1', { method: 'DELETE' })
-      const body = await res.json() as Record<string, unknown>
-
-      expect(body.refusal).toBeUndefined()
-    })
-
-    it('scopes the purge to the checkout being deleted', async () => {
-      const { app, client } = setUp({ sessions: [{ id: 'ses_a' }] })
-
-      await app.request('/1', { method: 'DELETE' })
-
-      expect(vi.mocked(client.getJson).mock.calls[0]?.[1]).toMatchObject({
-        directory: '/tmp/repos/test-repo',
-      })
-      expect(vi.mocked(client.forward).mock.calls[0]?.[0]).toMatchObject({
-        method: 'DELETE',
-        path: '/session/ses_a',
-        directory: '/tmp/repos/test-repo',
-      })
-    })
-
-    it('flags an incomplete purge instead of reporting a clean delete', async () => {
-      const { app } = setUp({
-        sessions: [{ id: 'ses_a' }, { id: 'ses_stuck' }],
-        deleteNotOk: ['ses_stuck'],
-      })
-
-      const res = await app.request('/1', { method: 'DELETE' })
-      const body = await res.json() as { sessionsDeleted: number; sessionsPurgeIncomplete: boolean }
-
-      expect(body.sessionsDeleted).toBe(1)
-      expect(body.sessionsPurgeIncomplete).toBe(true)
-    })
-
-    it('flags an incomplete purge when the conversations cannot even be listed', async () => {
-      const { app } = setUp({ listError: new Error('opencode is down') })
-
-      const res = await app.request('/1', { method: 'DELETE' })
-      const body = await res.json() as { success: boolean; sessionsDeleted: number; sessionsPurgeIncomplete: boolean }
-
-      expect(res.status).toBe(200)
-      expect(body.success).toBe(true)
-      expect(body.sessionsDeleted).toBe(0)
-      expect(body.sessionsPurgeIncomplete).toBe(true)
-    })
-
-    it('still removes the project when the conversations could not be cleared', async () => {
-      const { app } = setUp({ listError: new Error('opencode is down') })
-
-      await app.request('/1', { method: 'DELETE' })
-
-      expect(repoService.deleteRepoFiles).toHaveBeenCalledWith(mockDb, 1)
-    })
-
-    it('returns 404 without purging anything when the repo is already gone', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-      const client = createStubOpenCodeClient()
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, client)
-      const res = await app.request('/99', { method: 'DELETE' })
-
-      expect(res.status).toBe(404)
-      expect(client.getJson).not.toHaveBeenCalled()
-      expect(repoService.deleteRepoFiles).not.toHaveBeenCalled()
-    })
-
-    it('refuses to delete the assistant repository and leaves its conversations alone', async () => {
-      // 0 is ASSISTANT_REPO_ID.
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 0 }))
-      const client = createStubOpenCodeClient()
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, client)
-      const res = await app.request('/0', { method: 'DELETE' })
-
-      expect(res.status).toBe(403)
-      expect(client.getJson).not.toHaveBeenCalled()
-      expect(repoService.deleteRepoFiles).not.toHaveBeenCalled()
-    })
-  })
   describe('access guard 不泄露仓库是否存在', () => {
     it('a repo that exists but is not yours answers exactly like one that does not', async () => {
       // Same status for both, so sweeping ids reveals nothing about which
       // repositories are on this server. The guard used to answer 403 when the
       // row existed and 404 when it did not.
+      //
+      // It is asked on a door the manager still serves: the project's own
+      // doors moved to the layer, and the guard lets those past - so asking
+      // it about them would have tested nothing.
       const stranger = { id: 'stranger-1', role: 'user', username: 'stranger' }
       const mockOwnerRow = (row: { user_id: string } | undefined) => {
         vi.mocked(mockDb.prepare).mockReturnValue({ get: () => row, all: () => [], run: () => undefined } as never)
@@ -1490,9 +880,9 @@ describe('Repo Routes', () => {
         })
         .route('/', app)
 
-      const denied = await withSession.request('/42')
+      const denied = await withSession.request('/42/access', { method: 'POST' })
       mockOwnerRow(undefined)
-      const absent = await withSession.request('/99')
+      const absent = await withSession.request('/99/access', { method: 'POST' })
 
       expect(denied.status, '存在的仓库与不存在的仓库必须给出同一个状态码').toBe(absent.status)
       expect(denied.status).toBe(404)
@@ -1520,6 +910,82 @@ describe('Repo Routes', () => {
 
       expect(mockGetSettings).toHaveBeenCalledWith('owner-1')
       expect(res.status, '用户自己存的凭据被判成不存在').toBe(200)
+    })
+  })
+
+  describe('搬走的那几扇门不再是门', () => {
+    // The project's own doors moved behind the layer, and the manager does
+    // not serve them any more. It used to answer them anyway: the access
+    // guard sits over every path under a project id, so it answered "no
+    // project under that number" for a door that was already gone - and that
+    // made one path answer two different ways, "404 Not Found" for a project
+    // the caller could reach and the project's sentence for one they could
+    // not. A path that answers two ways is saying something other than what
+    // it means.
+    //
+    // So the manager says what is true of the door: there is no such door
+    // here. Not the project's sentence - that sentence is about a project,
+    // and these paths are not about a project any more.
+    //
+    // The requests carry a session and name a project that belongs to
+    // somebody else, because that is the case where the guard speaks: with no
+    // session it has nobody to narrow the request to, and with a project of
+    // the caller's own it lets the request past anyway. Only here does the
+    // guard answer - so only here can it be caught answering for a door that
+    // is gone.
+    const stranger = { id: 'stranger-1', role: 'user', username: 'stranger' }
+
+    const MOVED: ReadonlyArray<readonly [string, string]> = [
+      ['GET', '/'],
+      ['POST', '/'],
+      ['GET', '/1'],
+      ['PATCH', '/1'],
+      ['DELETE', '/1'],
+      ['GET', '/1/siblings'],
+      ['PUT', '/order'],
+      ['POST', '/discover'],
+    ]
+
+    for (const [method, path] of MOVED) {
+      it(`${method} ${path} 答「没有这扇门」`, async () => {
+        vi.mocked(mockDb.prepare).mockReturnValue({
+          get: () => ({ user_id: 'someone-else' }),
+          all: () => [],
+          run: () => undefined,
+        } as never)
+
+        const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+        const res = await asSession(app, stranger).request(path, { method })
+        const body = await res.text()
+
+        expect(res.status, `${method} ${path} 应该答「没有这扇门」，而不是项目那句话`).toBe(404)
+        expect(body, `${method} ${path} 不该拿项目那句话作答`).not.toContain('No project is known under id')
+      })
+    }
+
+    it('留下的门还受护栏管着', async () => {
+      // Letting the two doors that left past the guard must not have let the
+      // rest past it: the guard is the only thing standing between one
+      // person's projects and another's reach.
+      const stranger = { id: 'stranger-1', role: 'user', username: 'stranger' }
+      vi.mocked(mockDb.prepare).mockReturnValue({
+        get: () => ({ user_id: 'someone-else' }),
+        all: () => [],
+        run: () => undefined,
+      } as never)
+      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 42, userId: 'someone-else' }))
+
+      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+      const withSession = new Hono<{ Variables: { user: { id: string; role: string; username: string } } }>()
+        .use('*', async (c, next) => {
+          c.set('user', stranger as never)
+          await next()
+        })
+        .route('/', app)
+
+      const res = await withSession.request('/42/git/status')
+
+      expect(res.status, '别人的项目不该被打开').toBe(404)
     })
   })
 })

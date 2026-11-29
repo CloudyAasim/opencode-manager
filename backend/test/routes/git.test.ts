@@ -67,32 +67,18 @@ describe('Git Routes', () => {
     it('should return 404 when repo does not exist', async () => {
       getRepoByIdMock.mockReturnValue(null)
       const response = await app.request('/999/git/status')
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(404)
-      expect(body).toHaveProperty('error', 'Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should return 500 when git operation fails for non-existent path', async () => {
       getRepoByIdMock.mockReturnValue(createMockRepo())
       const response = await app.request('/1/git/status')
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
-      expect(body).toHaveProperty('error')
-    })
-  })
-
-  describe('POST /discover', () => {
-    it('should reject invalid maxDepth values', async () => {
-      const response = await app.request('/discover', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rootPath: '/Users/test/projects', maxDepth: 99 }),
-      })
-      const body = await response.json()
-
-      expect(response.status).toBe(400)
       expect(body).toHaveProperty('error')
     })
   })
@@ -101,16 +87,16 @@ describe('Git Routes', () => {
     it('should return 404 when repo does not exist', async () => {
       getRepoByIdMock.mockReturnValue(null)
       const response = await app.request('/999/git/fetch', { method: 'POST' })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(404)
-      expect(body).toHaveProperty('error', 'Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should return 500 when git operation fails', async () => {
       getRepoByIdMock.mockReturnValue(createMockRepo())
       const response = await app.request('/1/git/fetch', { method: 'POST' })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -121,16 +107,16 @@ describe('Git Routes', () => {
     it('should return 404 when repo does not exist', async () => {
       getRepoByIdMock.mockReturnValue(null)
       const response = await app.request('/999/git/pull', { method: 'POST' })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(404)
-      expect(body).toHaveProperty('error', 'Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should return 500 when git operation fails', async () => {
       getRepoByIdMock.mockReturnValue(createMockRepo())
       const response = await app.request('/1/git/pull', { method: 'POST' })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -141,10 +127,10 @@ describe('Git Routes', () => {
     it('should return 404 when repo does not exist', async () => {
       getRepoByIdMock.mockReturnValue(null)
       const response = await app.request('/999/git/push', { method: 'POST' })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(404)
-      expect(body).toHaveProperty('error', 'Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should accept setUpstream parameter', async () => {
@@ -154,7 +140,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ setUpstream: true }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -167,7 +153,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -180,7 +166,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -195,10 +181,10 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: 'Test' }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(404)
-      expect(body).toHaveProperty('error', 'Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should return 400 when message is missing', async () => {
@@ -208,7 +194,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(400)
       expect(body).toHaveProperty('error', 'message is required')
@@ -221,7 +207,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: 'Test commit', stagedPaths: ['file1.ts'] }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -234,7 +220,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: 'Test' }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -249,10 +235,10 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paths: ['file1.ts'] }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(404)
-      expect(body).toHaveProperty('error', 'Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should return 400 when paths is not an array', async () => {
@@ -262,7 +248,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paths: 'not-an-array' }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(400)
       expect(body).toHaveProperty('error', 'paths is required and must be an array')
@@ -275,7 +261,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(400)
       expect(body).toHaveProperty('error', 'paths is required and must be an array')
@@ -288,7 +274,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paths: ['file1.ts', 'file2.ts'] }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -301,7 +287,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paths: ['file1.ts'] }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -316,10 +302,10 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paths: ['file1.ts'] }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(404)
-      expect(body).toHaveProperty('error', 'Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should return 400 when paths is not an array', async () => {
@@ -329,7 +315,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paths: 'not-an-array' }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(400)
       expect(body).toHaveProperty('error', 'paths is required and must be an array')
@@ -342,7 +328,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(400)
       expect(body).toHaveProperty('error', 'paths is required and must be an array')
@@ -355,7 +341,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paths: ['file1.ts', 'file2.ts'] }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -368,7 +354,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paths: ['file1.ts'] }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -379,16 +365,16 @@ describe('Git Routes', () => {
     it('should return 404 when repo does not exist', async () => {
       getRepoByIdMock.mockReturnValue(null)
       const response = await app.request('/999/git/log')
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(404)
-      expect(body).toHaveProperty('error', 'Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should use default limit when not provided', async () => {
       getRepoByIdMock.mockReturnValue(createMockRepo())
       const response = await app.request('/1/git/log')
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -397,7 +383,7 @@ describe('Git Routes', () => {
     it('should use custom limit when provided', async () => {
       getRepoByIdMock.mockReturnValue(createMockRepo())
       const response = await app.request('/1/git/log?limit=5')
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -406,7 +392,7 @@ describe('Git Routes', () => {
     it('should return 500 when git operation fails', async () => {
       getRepoByIdMock.mockReturnValue(createMockRepo())
       const response = await app.request('/1/git/log')
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -417,15 +403,15 @@ describe('Git Routes', () => {
     it('should return 404 when repo does not exist', async () => {
       getRepoByIdMock.mockReturnValue(null)
       const response = await app.request('/999/git/diff?path=file.ts')
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(404)
-      expect(body).toHaveProperty('error', 'Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should return 400 when path parameter is missing', async () => {
       const response = await app.request('/1/git/diff')
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(400)
       expect(body).toHaveProperty('error', 'path query parameter is required')
@@ -460,10 +446,10 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ commitHash: 'abc123' }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(404)
-      expect(body).toHaveProperty('error', 'Repo not found')
+      expect(body.error).toMatch(/^No project is known under id \d+$/)
     })
 
     it('should return 400 when commitHash is missing', async () => {
@@ -473,7 +459,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(400)
       expect(body).toHaveProperty('error', 'commitHash is required')
@@ -486,7 +472,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ commitHash: 'abc123' }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
@@ -499,7 +485,7 @@ describe('Git Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ commitHash: 'abc123' }),
       })
-      const body = await response.json()
+      const body = await response.json() as { error: string }
 
       expect(response.status).toBe(500)
       expect(body).toHaveProperty('error')
