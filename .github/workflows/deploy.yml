@@ -30,6 +30,23 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+
+    # The host this deploys to is 3.9 GB of RAM with no swap, and it has
+    # rebooted under a build twice now (2026-10-20 and 2026-11-29). When the
+    # host goes away mid-push, the git client on this runner is left waiting on
+    # a socket that nobody is going to answer, so the step sits there for
+    # hours instead of failing.
+    #
+    # That is not only ugly. `concurrency` below is `cancel-in-progress:
+    # false`, so a hung run holds the `deploy-to-dokku` group and every later
+    # deploy queues behind it, silently, until somebody cancels it by hand.
+    # The 2026-11-29 run was still queued 36 minutes after the host died.
+    #
+    # A normal deploy of this app takes a few minutes - the host's own build
+    # records measure between 48 seconds and 10 minutes - so half an hour is
+    # generous. The bound exists so that a dead host fails the run quickly
+    # and releases the queue, instead of blocking it for hours.
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7

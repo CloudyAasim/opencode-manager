@@ -101,6 +101,55 @@ with the same cap so a cap that is too small shows up there rather than here.
 A build that does not fit now fails the deploy and leaves the running service
 alone, which is the outcome worth having.
 
+### 2026-11-29: two builds at once
+
+The cap above protects one build. It does not protect two.
+
+At 03:38:22Z a push to `main` started the deploy of `9be6564c`. The host
+began building this app at 03:39:23Z (build `mx1aipw5ytqrob`). Twenty-seven
+seconds later, at 03:39:50Z, it began building **relay-ab** (build
+`mx1ajaw81l179v`) - a different app on the same host, from its own deploy
+run, which had started at 03:36:43Z. Two docker builds, each wanting the
+memory the frontend compile needs, on a host with no swap.
+
+The build log stops at step 13 of 13, on the first line of the frontend
+build:
+
+```
+#32 [build 13/13] RUN NODE_OPTIONS=--max-old-space-size=1536 pnpm --filter frontend build
+#32 0.992 > frontend@ build /app/frontend
+#32 0.992 > tsc -b && vite build
+```
+
+The host rebooted at about 03:43Z. The evidence is the running container's
+own `/proc/uptime` - 1637 seconds when it was read at 04:10Z, so the boot
+was at 03:43Z - and the dokku event listener reconnecting to docker at
+03:45:22Z and re-registering all ten containers. Both builds ended as
+`abandoned`: no exit code and no finish time, which is what dokku records
+when the build's parent dies with the host.
+
+The site came back on the old build, as it did on 2026-10-20. The container
+that kept serving was `b4397f5c9`, the one the 2026-11-28 deploy had
+created, and the outage was the reboot window - about two minutes.
+
+Two things about that failure are worth knowing, because neither is visible
+from the run:
+
+- **The commit was never recorded as deployed.** The `server` branch on the
+  host stayed at `0da05277`, the previous commit: the push died before the
+  ref moved. The same commit can therefore be pushed again, and it is a real
+  fast-forward that rebuilds. No empty commit is needed to retry.
+- **The run did not fail. It hung.** The git client on the runner was
+  waiting on a socket that the rebooted host was never going to answer. The
+  sibling app's run on the same host gave up after 25 minutes; this one was
+  still in the same step after 36, and had to be cancelled by hand - while
+  holding the `deploy-to-dokku` concurrency group, so every later deploy was
+  queued behind it, silently. `deploy.yml` now sets `timeout-minutes: 30`
+  for exactly that reason.
+
+The rule this leaves behind: **before deploying, check that nothing else on
+this host is building.**
+
 ### The accepted risk
 
 **As of 2026-10-20 the owner decided to keep the current setup**: no swap on
@@ -197,6 +246,41 @@ gh run watch $(gh run list --workflow=deploy.yml --limit 1 --json databaseId --j
 
 # Application health - is it up?
 curl -s https://APP_DOMAIN/api/health
+```
+
+### Asking the host what it is doing
+
+The run tells you what the *runner* is doing. It says nothing about the host,
+and on 2026-11-29 it said "in progress" while the host had been dead for half
+an hour. The host is where the truth is, and `dokku` answers:
+
+```shell
+# what the last build did, and when
+dokku builds:report opencode-manager
+
+# every build, with how long it took and whether it survived
+dokku builds:list opencode-manager
+
+# is anything building right now, on any app
+dokku builds:list --status running
+
+# what the last build actually printed
+dokku builds:output opencode-manager <build-id>
+```
+
+`Build status: abandoned` with an empty `Build exit code` and an empty
+`Build finished at` means the host died under that build. That is the
+2026-10-20 and 2026-11-29 signature, and it is not the same as `failed`,
+which carries an exit code.
+
+The `dokku` user on this host accepts the deploy key and nothing else: it
+runs dokku subcommands and refuses everything else, so `ssh dokku@<host>
+uptime` answers "not a dokku command". The host's own uptime is still
+readable from inside a container, because a container shares the host's
+kernel:
+
+```shell
+dokku run opencode-manager cat /proc/uptime
 ```
 
 ### What "deployed successfully" means
