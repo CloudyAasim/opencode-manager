@@ -15,7 +15,6 @@ import { logger } from '../utils/logger'
 import { projectNotFoundResponse } from '../utils/errors'
 import { getErrorMessage, getStatusCode } from '../utils/error-utils'
 import { contentDispositionAttachment, downloadFileName } from '@opencode-manager/shared/utils/download'
-import { createRepoGitRoutes } from './repo-git'
 import { createScheduleRoutes } from './schedules'
 import type { GitAuthService } from '../services/git-auth'
 import { ScheduleService } from '../services/schedules'
@@ -40,23 +39,31 @@ export function createRepoRoutes(
       await next()
       return
     }
-    // The project itself, and the siblings of it, are doors that moved to the
-    // layer - the manager does not serve them any more. So the guard does not
-    // answer for them either: "there is no such door" and "there is no
-    // project under that number" are two different facts, and the guard used
-    // to say the second one for a door that was already gone. Which made one
-    // path answer two different ways - "404 Not Found" for a project the
-    // caller could reach, "no project under that number" for one they could
-    // not - and a path that answers two ways is a path that says something
-    // else than what it means.
+    // The project itself, the siblings of it and the git operations on it are
+    // doors that moved to the layer - the manager does not serve them any
+    // more. So the guard does not answer for them either: "there is no such
+    // door" and "there is no project under that number" are two different
+    // facts, and the guard used to say the second one for a door that was
+    // already gone. Which made one path answer two different ways - "404 Not
+    // Found" for a project the caller could reach, "no project under that
+    // number" for one they could not - and a path that answers two ways is a
+    // path that says something else than what it means.
     //
     // The guard is still there for every path that *is* the manager's: the
-    // git operations, the work surfaces, the schedules. Only the two doors
-    // that left are let past, and what answers them is the server's own
-    // "not found" - the same answer the manager gives for every path it does
-    // not serve.
+    // work surfaces, the schedules, and the two doors whose name merely
+    // begins with the same three letters - `/:id/git-credential` and
+    // `/git-status-batch`. Only the doors that left are let past, and what
+    // answers them is the server's own "not found" - the same answer the
+    // manager gives for every path it does not serve.
+    //
+    // `git` as a whole segment is what says which is which: a path that has it
+    // as a segment is a git door, and a path that has it inside a name is not.
     const path = c.req.path
-    if (path.endsWith(`/${raw}`) || path.endsWith('/siblings')) {
+    if (
+      path.endsWith(`/${raw}`) ||
+      path.endsWith('/siblings') ||
+      path.includes(`/${raw}/git/`)
+    ) {
       await next()
       return
     }
@@ -76,7 +83,6 @@ export function createRepoRoutes(
   app.use('/:id', repoAccessGuard)
   app.use('/:id/*', repoAccessGuard)
 
-  app.route('/', createRepoGitRoutes(database, gitAuthService))
   app.route('/:id/schedules', createScheduleRoutes(scheduleService, database))
 
   app.post('/:id/access', async (c) => {

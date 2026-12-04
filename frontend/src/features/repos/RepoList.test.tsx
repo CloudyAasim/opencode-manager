@@ -13,8 +13,10 @@ vi.mock('@/api/repos', () => ({
 }))
 
 vi.mock('@/api/git', () => ({
-  // A Map, not an object: buildRepoViewModels calls .get on it.
-  fetchReposGitStatus: vi.fn(async () => new Map()),
+  // The statuses, and the projects that could not be read: the list says so
+  // when there are any, so both are part of the answer.
+  fetchReposGitStatus: vi.fn(async () => ({ statuses: new Map(), unreadable: [] })),
+  getApiErrorMessage: (error: unknown) => (error instanceof Error ? error.message : String(error)),
 }))
 
 vi.mock('@/lib/toast', () => ({

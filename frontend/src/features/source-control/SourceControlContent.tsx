@@ -54,7 +54,7 @@ export function SourceControlContent({
   const [selectedCommitFile, setSelectedCommitFile] = useState<string | undefined>()
   const [gitError, setGitError] = useState<{ summary: string; detail?: string } | null>(null)
   const queryClient = useQueryClient()
-  const { data: status } = useGitStatus(repoId)
+  const { data: status, error: statusError } = useGitStatus(repoId)
   const { data: repo } = useQuery({
     queryKey: ['repo', repoId],
     queryFn: () => getRepo(repoId),
@@ -170,8 +170,21 @@ export function SourceControlContent({
         </div>
       </div>
 
-      {gitError && (
-        <GitErrorBanner error={gitError} onDismiss={() => setGitError(null)} />
+      {/* A status that was refused is not a status with nothing in it. The tab
+          below shows no badge when there is no status, so without this line a
+          refused status and a clean one look exactly alike - and "there is
+          nothing to commit" is not what a refusal says. */}
+      {(gitError || statusError) && (
+        <GitErrorBanner
+          error={gitError ?? {
+            summary: getApiErrorMessage(statusError),
+            detail: statusError instanceof FetchError ? statusError.detail : undefined,
+          }}
+          onDismiss={() => {
+            setGitError(null)
+            void queryClient.invalidateQueries({ queryKey: ['gitStatus', repoId] })
+          }}
+        />
       )}
 
       {!((currentView === 'commit-detail' && selectedCommitFile) || (isMobile && selectedFile && activeTab === 'changes')) && (

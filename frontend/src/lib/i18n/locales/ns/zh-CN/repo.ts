@@ -53,6 +53,8 @@ export const repo = {
     emptyAttentionHint: '现在没有需要你处理的项目。',
     emptyRecent: '没有最近访问的项目',
     emptyRecentHint: '你打开过的项目会出现在这里。',
+    gitStatusUnreadable_one: '有 {{count}} 个项目读不到 git 状态，它的变更数是未知的。',
+    gitStatusUnreadable_other: '有 {{count}} 个项目读不到 git 状态，它们的变更数是未知的。',
     activity: {
       daysAgo: '{{n}} 天前',
       hoursAgo: '{{n}} 小时前',

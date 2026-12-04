@@ -9,6 +9,7 @@ import { migrate } from '../../src/db/migration-runner'
 import { allMigrations } from '../../src/db/migrations'
 import { createRepoRoutes } from '../../src/routes/repos'
 import { createBffRepoRoutes } from '../../src/routes/bff/repos'
+import { createBffRepoGitRoutes } from '../../src/routes/bff/repo-git'
 import { createProjectAgentSide } from '../../src/services/repo/agent-side'
 import { createScheduleRoutes } from '../../src/routes/schedules'
 import { createInternalRepoRoutes } from '../../src/routes/internal/repos'
@@ -386,9 +387,9 @@ function createHarness(): Harness {
       ),
     )
     // The project itself moved behind the layer, and the rows that are about
-    // the project are asked of the layer now. The manager keeps the rest of a
-    // project's surface - the git operations, the work surfaces, the
-    // schedules - and those are still asked of it.
+    // the project are asked of the layer now. So did the git operations on it -
+    // the manager keeps the rest of a project's surface, the work surfaces and
+    // the schedules, and those are still asked of it.
     app.route(
       '/bff/repos',
       createBffRepoRoutes(
@@ -398,6 +399,7 @@ function createHarness(): Harness {
         createProjectAgentSide(db, createStubOpenCodeClient({ getJson: (async () => []) as never })),
       ),
     )
+    app.route('/bff/repos', createBffRepoGitRoutes(db, STUB_GIT_AUTH))
     app.route('/schedules', createScheduleRoutes(scheduleService, db))
     app.route('/internal/repos', createInternalRepoRoutes(db, new SettingsService(db)))
     app.route('/session-pins', createSessionPinRoutes(db))
@@ -444,7 +446,7 @@ interface ResourceRow {
  */
 const CROSS_TENANT_RESOURCES: ResourceRow[] = [
   { resource: '项目详情', method: 'GET', path: `/bff/repos/${FIXTURE.bob}` },
-  { resource: '项目的 git 状态', method: 'GET', path: `/repos/${FIXTURE.bob}/git/status` },
+  { resource: '项目的 git 状态', method: 'GET', path: `/bff/repos/${FIXTURE.bob}/git/status` },
   { resource: '项目的排程', method: 'GET', path: `/repos/${FIXTURE.bob}/schedules` },
   { resource: '项目的兄弟项目', method: 'GET', path: `/bff/repos/${FIXTURE.bob}/siblings` },
   { resource: '项目改名', method: 'PATCH', path: `/bff/repos/${FIXTURE.bob}`, body: { name: 'renamed' } },

@@ -51,6 +51,9 @@ vi.mock('@/api/config', () => ({
 
 vi.mock('@/api/repos', () => ({
   listRepos: () => Promise.resolve([]),
+}))
+
+vi.mock('@/api/git', () => ({
   listBranches: () => Promise.resolve({ branches: [], status: { ahead: 0, behind: 0 } }),
 }))
 

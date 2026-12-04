@@ -53,6 +53,8 @@ export const repo = {
     emptyAttentionHint: 'Nothing needs your attention right now.',
     emptyRecent: 'No recently accessed projects',
     emptyRecentHint: 'Projects you open will show up here.',
+    gitStatusUnreadable_one: 'Git status could not be read for {{count}} project, so its change counts are unknown.',
+    gitStatusUnreadable_other: 'Git status could not be read for {{count}} projects, so their change counts are unknown.',
     activity: {
       daysAgo: '{{n}}d ago',
       hoursAgo: '{{n}}h ago',

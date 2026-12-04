@@ -1,5 +1,6 @@
 import type { Repo } from "@/api/types"
 import type { GitStatusResponse } from "@/types/git"
+import type { ReposGitStatus } from "@/api/git"
 import { getRepoDisplayName } from "@/lib/utils"
 
 export type RepoFilterMode = 'all' | 'recent' | 'attention' | 'worktrees' | 'local'
@@ -60,11 +61,11 @@ export function dedupeRepos(repos: Repo[]): Repo[] {
 
 export function buildRepoViewModels(
   repos: Repo[],
-  gitStatuses: Map<number, GitStatusResponse> | undefined
+  git: ReposGitStatus | undefined
 ): RepoViewModel[] {
   return dedupeRepos(repos).map((repo) => ({
     ...repo,
-    attentionState: getAttentionState(repo, gitStatuses?.get(repo.id)),
+    attentionState: getAttentionState(repo, git?.statuses.get(repo.id)),
     activityTimestamp: getActivityTimestamp(repo)
   }))
 }

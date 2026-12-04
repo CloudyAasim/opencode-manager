@@ -152,6 +152,11 @@ const ERROR_PATTERNS: ErrorPattern[] = [
       /unknown revision/i,
       /invalid ref/i,
       /reference.*not found/i,
+      // Git says this when a revision it was handed does not exist at all -
+      // `reset` to a commit that is not there, for one. It is the same fact as
+      // "unknown revision", so it is recognised by the same reason; which
+      // thing it was is the asking door's to say.
+      /could not parse object/i,
     ],
   },
   {

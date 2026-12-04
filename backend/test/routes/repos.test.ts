@@ -944,6 +944,26 @@ describe('Repo Routes', () => {
       ['GET', '/1/siblings'],
       ['PUT', '/order'],
       ['POST', '/discover'],
+      // The git family went with them. `/git-status-batch` is one segment, so
+      // the guard reads it as a project number that is not a number and lets it
+      // past - and what answers is the server's own "there is no such door",
+      // which is the right answer for a door that is no longer here.
+      ['GET', '/1/git/status'],
+      ['POST', '/git-status-batch'],
+      ['GET', '/1/git/diff?path=a'],
+      ['GET', '/1/git/diff-full?path=a'],
+      ['POST', '/1/git/fetch'],
+      ['POST', '/1/git/pull'],
+      ['POST', '/1/git/commit'],
+      ['POST', '/1/git/push'],
+      ['POST', '/1/git/stage'],
+      ['POST', '/1/git/unstage'],
+      ['POST', '/1/git/discard'],
+      ['GET', '/1/git/commit/abc'],
+      ['GET', '/1/git/commit/abc/diff?path=a'],
+      ['GET', '/1/git/log'],
+      ['POST', '/1/git/reset'],
+      ['GET', '/1/git/branches'],
     ]
 
     for (const [method, path] of MOVED) {
@@ -964,9 +984,12 @@ describe('Repo Routes', () => {
     }
 
     it('留下的门还受护栏管着', async () => {
-      // Letting the two doors that left past the guard must not have let the
-      // rest past it: the guard is the only thing standing between one
-      // person's projects and another's reach.
+      // Letting the doors that left past the guard must not have let the rest
+      // past it: the guard is the only thing standing between one person's
+      // projects and another's reach. A door that stayed has to be answered by
+      // the guard - with the project sentence - and not by whatever the door
+      // itself would have said, so the sentence is what this checks rather than
+      // the status alone.
       const stranger = { id: 'stranger-1', role: 'user', username: 'stranger' }
       vi.mocked(mockDb.prepare).mockReturnValue({
         get: () => ({ user_id: 'someone-else' }),
@@ -983,9 +1006,11 @@ describe('Repo Routes', () => {
         })
         .route('/', app)
 
-      const res = await withSession.request('/42/git/status')
+      const res = await withSession.request('/42/schedules')
+      const body = await res.text()
 
       expect(res.status, '别人的项目不该被打开').toBe(404)
+      expect(body, '留下的门该由护栏拿项目那句话作答').toContain('No project is known under id 42')
     })
   })
 })

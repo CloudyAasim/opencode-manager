@@ -67,7 +67,20 @@ async function handleResponse(response: Response): Promise<never> {
       return { error: text }
     }
   })()
-  const detail = data.detail || formatDetails(data.details)
+  // The versioned envelope keeps what a program needs inside `error.details`,
+  // and the older one keeps it at the top of the body. A reader that only
+  // looked at the top read the layer's `details` as "there are none" - so the
+  // reason a git door refused, which travels in there, never reached the
+  // client at all. Both places are read, and the one that has it wins.
+  const nested = (data as { error?: unknown }).error
+  const nestedDetails =
+    nested && typeof nested === 'object' ? (nested as { details?: unknown }).details : undefined
+  const details = data.details ?? nestedDetails
+  const detailInsideDetails =
+    details && typeof details === 'object' && typeof (details as { detail?: unknown }).detail === 'string'
+      ? (details as { detail: string }).detail
+      : undefined
+  const detail = data.detail || detailInsideDetails || formatDetails(details)
   const error = readError(data as ApiErrorResponse & { message?: string; data?: { message?: unknown } })
   throw new FetchError(
     error.message,
@@ -75,7 +88,7 @@ async function handleResponse(response: Response): Promise<never> {
     error.code,
     detail,
     {
-      details: data.details,
+      details,
       validationIssues: data.validationIssues,
     }
   )

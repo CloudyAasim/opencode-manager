@@ -3,6 +3,7 @@ import { ChunkedFileInfoSchema, FileInfoSchema } from '../schemas/files'
 import { BrowseDirectoryResponseSchema } from '../schemas/filesystem'
 import { DiscoverReposResponseSchema, RepoSchema } from '../schemas/repo'
 import { SkillScopeSchema } from '../schemas/skills'
+import { GitErrorCodeSchema } from '../types/errors'
 import {
   AgentConfigurationSchema,
   AgentDefaultsSchema,
@@ -722,5 +723,267 @@ export const BffRepoDiscoverResponseSchema = z.object({
   discovered: DiscoverReposResponseSchema,
 })
 export type BffRepoDiscoverResponse = z.infer<typeof BffRepoDiscoverResponseSchema>
+
+/**
+ * The git family.
+ *
+ * A project's git state is not the project. It is what git says about the
+ * checkout on this server's disk right now: which branch it is on, what has
+ * changed, what the log says, what a diff looks like. The browser used to ask
+ * the manager for it in the manager's own shape - a bare object for the
+ * status, a bare string for a diff, and git's own three-field
+ * `{"error": ..., "detail": ..., "code": ...}` for everything that went
+ * wrong.
+ *
+ * So the browser knew a second way of hearing "no" on the same screens where
+ * every other family was already answering in the layer's. Worse, the client
+ * had to turn that refusal into words, and it did it with sentences of its
+ * own: it rewrote the server's sentence about a push with no upstream into
+ * advice that contradicted it, and it turned every 404 into "Repository or
+ * file not found" - which is wrong for a commit, wrong for a branch and wrong
+ * for a project.
+ *
+ * So the family is here, answering in one shape:
+ *
+ * - every answer comes back under the name of what it is - the status, the
+ *   statuses, the diff, the commits, the commit, the branches;
+ * - a refusal is the layer's envelope, and the reason git gave travels in its
+ *   details, because the layer's own vocabulary of codes is a coarse one:
+ *   "conflict" alone cannot tell a rejected push from a locked index, and a
+ *   client that cannot tell them apart shows the same words for both.
+ */
+export const BffGitFileStatusTypeSchema = z.enum([
+  'modified',
+  'added',
+  'deleted',
+  'renamed',
+  'untracked',
+  'copied',
+])
+export type BffGitFileStatusType = z.infer<typeof BffGitFileStatusTypeSchema>
+
+/**
+ * One file git has something to say about.
+ *
+ * `oldPath` is only there when the file was renamed or copied: a path that is
+ * not there is not an empty string.
+ */
+export const BffGitFileStatusSchema = z.object({
+  path: z.string(),
+  status: BffGitFileStatusTypeSchema,
+  staged: z.boolean(),
+  oldPath: z.string().optional(),
+})
+export type BffGitFileStatus = z.infer<typeof BffGitFileStatusSchema>
+
+/**
+ * What git says about one project.
+ *
+ * `ahead` and `behind` are zero when there is no upstream to be ahead of or
+ * behind, so a client does not have to know whether an upstream exists to
+ * read the number.
+ */
+export const BffGitStatusSchema = z.object({
+  branch: z.string(),
+  ahead: z.number(),
+  behind: z.number(),
+  files: z.array(BffGitFileStatusSchema),
+  hasChanges: z.boolean(),
+})
+export type BffGitStatus = z.infer<typeof BffGitStatusSchema>
+
+/**
+ * One project's status.
+ *
+ * Every door that changes something answers with this: a fetch, a pull, a
+ * push, a commit, a stage, an unstage, a discard and a reset all end by
+ * reading the status again, so the client never has to guess what the change
+ * did to the project.
+ */
+export const BffGitStatusResponseSchema = z.object({
+  status: BffGitStatusSchema,
+})
+export type BffGitStatusResponse = z.infer<typeof BffGitStatusResponseSchema>
+
+/**
+ * The statuses of many projects, keyed by the project's number.
+ *
+ * A project that is not in the map is a project this answer says nothing
+ * about, and there are two reasons for that: the caller may not have it, and
+ * git could not read it. The first is not this answer's to give away - a list
+ * of what exists would be a list to sweep - so it stays silent. The second is
+ * named, in `unreadable`, because a project whose status could not be read
+ * looks exactly like a clean project to a client that is only handed the map,
+ * and "nothing changed" is not what happened.
+ */
+export const BffGitStatusBatchResponseSchema = z.object({
+  statuses: z.record(z.string(), BffGitStatusSchema),
+  /** The projects whose status git could not read. */
+  unreadable: z.array(z.number().int()),
+})
+export type BffGitStatusBatchResponse = z.infer<typeof BffGitStatusBatchResponseSchema>
+
+/**
+ * The projects whose status is wanted.
+ */
+export const BffGitStatusBatchRequestSchema = z.object({
+  repoIds: z.array(z.number().int()),
+})
+export type BffGitStatusBatchRequest = z.infer<typeof BffGitStatusBatchRequestSchema>
+
+/**
+ * A commit to make.
+ *
+ * The message is the commit's own words, so a body without one has not named
+ * a commit - it has named a wish.
+ */
+export const BffGitCommitRequestSchema = z.object({
+  message: z.string().min(1),
+  stagedPaths: z.array(z.string()).optional(),
+})
+export type BffGitCommitRequest = z.infer<typeof BffGitCommitRequestSchema>
+
+/**
+ * A push, and whether it should set the upstream while it does it.
+ */
+export const BffGitPushRequestSchema = z.object({
+  setUpstream: z.boolean().optional(),
+})
+export type BffGitPushRequest = z.infer<typeof BffGitPushRequestSchema>
+
+/**
+ * The paths a stage, an unstage or a discard is about.
+ */
+export const BffGitPathsRequestSchema = z.object({
+  paths: z.array(z.string()).min(1),
+})
+export type BffGitPathsRequest = z.infer<typeof BffGitPathsRequestSchema>
+
+/**
+ * The paths to discard, and whether they are the staged ones.
+ */
+export const BffGitDiscardRequestSchema = BffGitPathsRequestSchema.extend({
+  staged: z.boolean().optional(),
+})
+export type BffGitDiscardRequest = z.infer<typeof BffGitDiscardRequestSchema>
+
+/**
+ * The commit to reset to.
+ */
+export const BffGitResetRequestSchema = z.object({
+  commitHash: z.string().min(1),
+})
+export type BffGitResetRequest = z.infer<typeof BffGitResetRequestSchema>
+
+/**
+ * One file's diff, with what git counted in it.
+ */
+export const BffGitDiffSchema = z.object({
+  path: z.string(),
+  status: BffGitFileStatusTypeSchema,
+  diff: z.string(),
+  additions: z.number(),
+  deletions: z.number(),
+  isBinary: z.boolean(),
+  truncated: z.boolean().optional(),
+})
+export type BffGitDiff = z.infer<typeof BffGitDiffSchema>
+
+/**
+ * A diff.
+ *
+ * `GET /:id/git/diff` answers with the patch text alone, and the two richer
+ * doors answer with this - so both come back under the same name.
+ */
+export const BffGitDiffResponseSchema = z.object({
+  diff: z.union([BffGitDiffSchema, z.string()]),
+})
+export type BffGitDiffResponse = z.infer<typeof BffGitDiffResponseSchema>
+
+/**
+ * One commit, as the log says it.
+ */
+export const BffGitCommitSchema = z.object({
+  hash: z.string(),
+  authorName: z.string(),
+  authorEmail: z.string(),
+  date: z.string(),
+  message: z.string(),
+  unpushed: z.boolean().optional(),
+})
+export type BffGitCommit = z.infer<typeof BffGitCommitSchema>
+
+/**
+ * A file a commit touched.
+ */
+export const BffGitCommitFileSchema = z.object({
+  path: z.string(),
+  status: BffGitFileStatusTypeSchema,
+  oldPath: z.string().optional(),
+  additions: z.number(),
+  deletions: z.number(),
+})
+export type BffGitCommitFile = z.infer<typeof BffGitCommitFileSchema>
+
+/**
+ * One commit, with the files it touched.
+ */
+export const BffGitCommitDetailsSchema = BffGitCommitSchema.extend({
+  files: z.array(BffGitCommitFileSchema),
+})
+export type BffGitCommitDetails = z.infer<typeof BffGitCommitDetailsSchema>
+
+/**
+ * A commit.
+ */
+export const BffGitCommitResponseSchema = z.object({
+  commit: BffGitCommitDetailsSchema,
+})
+export type BffGitCommitResponse = z.infer<typeof BffGitCommitResponseSchema>
+
+/**
+ * The commits the log has.
+ */
+export const BffGitLogResponseSchema = z.object({
+  commits: z.array(BffGitCommitSchema),
+})
+export type BffGitLogResponse = z.infer<typeof BffGitLogResponseSchema>
+
+/**
+ * One branch.
+ */
+export const BffGitBranchSchema = z.object({
+  name: z.string(),
+  type: z.enum(['local', 'remote']),
+  current: z.boolean(),
+  upstream: z.string().optional(),
+  ahead: z.number().optional(),
+  behind: z.number().optional(),
+  isWorktree: z.boolean().optional(),
+})
+export type BffGitBranch = z.infer<typeof BffGitBranchSchema>
+
+/**
+ * The branches, and how far the current one is from its upstream.
+ */
+export const BffGitBranchListResponseSchema = z.object({
+  branches: z.array(BffGitBranchSchema),
+  status: z.object({ ahead: z.number(), behind: z.number() }),
+})
+export type BffGitBranchListResponse = z.infer<typeof BffGitBranchListResponseSchema>
+
+/**
+ * Why a git door said no.
+ *
+ * The sentence a person reads is the layer's `message`. This is the part a
+ * program reads: which of git's own reasons it was, and what git itself said
+ * - because the layer's code says "conflict" for a rejected push and for a
+ * locked index alike, and the way out of those two is not the same.
+ */
+export const BffGitFailureDetailsSchema = z.object({
+  reason: GitErrorCodeSchema,
+  detail: z.string().optional(),
+})
+export type BffGitFailureDetails = z.infer<typeof BffGitFailureDetailsSchema>
 
 

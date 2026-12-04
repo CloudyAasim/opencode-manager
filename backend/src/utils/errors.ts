@@ -106,6 +106,24 @@ export class ProjectNotFoundError extends NotFoundError {
 }
 
 /**
+ * The one sentence that says a commit is not there.
+ *
+ * It used to be "Commit not found", which did not say which commit - and the
+ * client, which had to turn a 404 into words and had no sentence of its own to
+ * turn it into, answered "Repository or file not found": a sentence about two
+ * other things, shown for a commit the log does not have.
+ *
+ * So the sentence names the commit the client asked for, the way the project's
+ * sentence names the number.
+ */
+export class CommitNotFoundError extends NotFoundError {
+  constructor(hash: string) {
+    super(`No commit is known under "${hash}"`)
+    this.name = 'CommitNotFoundError'
+  }
+}
+
+/**
  * The one sentence that says a request could not be attributed to a person.
  *
  * It used to be said in each family's own words - "Only a signed-in person

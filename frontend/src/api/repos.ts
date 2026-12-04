@@ -192,20 +192,6 @@ export async function switchBranch(id: number, branch: string): Promise<Repo> {
   }
 }
 
-interface GitBranch {
-  name: string
-  type: 'local' | 'remote'
-  current: boolean
-  upstream?: string
-  ahead?: number
-  behind?: number
-  isWorktree?: boolean
-}
-
-export async function listBranches(id: number): Promise<{ branches: GitBranch[], status: { ahead: number, behind: number } }> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos/${id}/git/branches`)
-}
-
 export async function createBranch(id: number, branch: string): Promise<Repo> {
   try {
     return await fetchWrapper(`${API_BASE_URL}/api/repos/${id}/branch/create`, {

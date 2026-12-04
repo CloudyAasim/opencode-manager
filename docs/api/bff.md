@@ -92,6 +92,22 @@ seventy-five, and it still gets seventy-five.
 | `PUT` | `/api/bff/repos/order` | The order the projects are in | `BffRepoOrderResponse` |
 | `GET` | `/api/bff/repos/:id/siblings` | The other checkouts of the same project | `BffRepoSiblingsResponse` |
 | `POST` | `/api/bff/repos/discover` | The projects that were found on disk | `BffRepoDiscoverResponse` |
+| `GET` | `/api/bff/repos/:id/git/status` | What git says about one project | `BffGitStatusResponse` |
+| `POST` | `/api/bff/repos/git-status-batch` | What git says about several projects at once | `BffGitStatusBatchResponse` |
+| `GET` | `/api/bff/repos/:id/git/diff` | One file's patch text | `BffGitDiffResponse` |
+| `GET` | `/api/bff/repos/:id/git/diff-full` | One file's diff, with what git counted in it | `BffGitDiffResponse` |
+| `POST` | `/api/bff/repos/:id/git/fetch` | Fetching from the remote | `BffGitStatusResponse` |
+| `POST` | `/api/bff/repos/:id/git/pull` | Pulling from the remote | `BffGitStatusResponse` |
+| `POST` | `/api/bff/repos/:id/git/commit` | Making a commit | `BffGitStatusResponse` |
+| `POST` | `/api/bff/repos/:id/git/push` | Pushing to the remote | `BffGitStatusResponse` |
+| `POST` | `/api/bff/repos/:id/git/stage` | Staging paths | `BffGitStatusResponse` |
+| `POST` | `/api/bff/repos/:id/git/unstage` | Unstaging paths | `BffGitStatusResponse` |
+| `POST` | `/api/bff/repos/:id/git/discard` | Throwing changes away | `BffGitStatusResponse` |
+| `GET` | `/api/bff/repos/:id/git/commit/:hash` | One commit, and the files it touched | `BffGitCommitResponse` |
+| `GET` | `/api/bff/repos/:id/git/commit/:hash/diff` | One file's diff inside a commit | `BffGitDiffResponse` |
+| `GET` | `/api/bff/repos/:id/git/log` | The commits the log has | `BffGitLogResponse` |
+| `POST` | `/api/bff/repos/:id/git/reset` | Resetting to a commit | `BffGitStatusResponse` |
+| `GET` | `/api/bff/repos/:id/git/branches` | The branches, and how far the current one is from its upstream | `BffGitBranchListResponse` |
 | `GET` | `/api/bff/mcp` | The tool servers the agent knows | `BffMcpServerListResponse` |
 | `POST` | `/api/bff/mcp` | Adding a tool server | `AcceptedResponse` |
 | `POST` | `/api/bff/mcp/:name/connect` | Starting a tool server | `AcceptedResponse` |
@@ -533,8 +549,8 @@ than the project's sentence. "There is no project under that number" is a fact
 about a project, and those paths are not about a project any more; a path that
 answers two ways - one way for a project the caller can reach and another for
 one they cannot - is saying something other than what it means. The manager
-keeps the rest of a project's surface - the git operations, the work surfaces,
-the schedules - and those still answer in its own shape.
+keeps the rest of a project's surface - the work surfaces, the schedules - and
+those still answer in its own shape.
 
 The listing comes back as `{ "repos": [...] }` and not as a bare array: a
 listing that is a bare array is a shape the client has to learn twice - once
@@ -586,6 +602,73 @@ feature branch is a project the app will send the wrong work to.
 
 The siblings are the other checkouts of the same project and the worktrees
 that sit next to them, and the answer says which is which.
+
+### The git operations
+
+A project's git state is not the project. It is what git says about the
+checkout on this server's disk right now - which branch it is on, what has
+changed, what the log says, what a diff looks like - and the browser used to
+ask the manager for it in the manager's own shape: a bare object for a status,
+a bare string for a patch, and git's own three-field refusal
+`{"error": ..., "detail": ..., "code": ...}` for everything that went wrong.
+
+So the browser knew a second way of hearing "no" on the same screens where
+every other family already answered in the layer's. And it could not show that
+refusal without reading it, so it read it with sentences of its own: it
+rewrote the server's sentence about a push with no upstream into advice that
+contradicted it, and it turned every 404 into "Repository or file not found" -
+which is wrong for a commit, wrong for a branch and wrong for a project.
+
+| Endpoint | Body | Answer |
+| --- | --- | --- |
+| `GET /api/bff/repos/:id/git/status` | - | `BffGitStatusResponse` |
+| `POST /api/bff/repos/git-status-batch` | `{ "repoIds": number[] }` | `BffGitStatusBatchResponse` |
+| `GET /api/bff/repos/:id/git/diff` | `?path=` | `BffGitDiffResponse` |
+| `GET /api/bff/repos/:id/git/diff-full` | `?path=&includeStaged=` | `BffGitDiffResponse` |
+| `POST /api/bff/repos/:id/git/fetch` | - | `BffGitStatusResponse` |
+| `POST /api/bff/repos/:id/git/pull` | - | `BffGitStatusResponse` |
+| `POST /api/bff/repos/:id/git/commit` | `{ "message": string, "stagedPaths"?: string[] }` | `BffGitStatusResponse` |
+| `POST /api/bff/repos/:id/git/push` | `{ "setUpstream"?: boolean }` | `BffGitStatusResponse` |
+| `POST /api/bff/repos/:id/git/stage` | `{ "paths": string[] }` | `BffGitStatusResponse` |
+| `POST /api/bff/repos/:id/git/unstage` | `{ "paths": string[] }` | `BffGitStatusResponse` |
+| `POST /api/bff/repos/:id/git/discard` | `{ "paths": string[], "staged"?: boolean }` | `BffGitStatusResponse` |
+| `GET /api/bff/repos/:id/git/commit/:hash` | - | `BffGitCommitResponse` |
+| `GET /api/bff/repos/:id/git/commit/:hash/diff` | `?path=` | `BffGitDiffResponse` |
+| `GET /api/bff/repos/:id/git/log` | `?limit=&branch=` | `BffGitLogResponse` |
+| `POST /api/bff/repos/:id/git/reset` | `{ "commitHash": string }` | `BffGitStatusResponse` |
+| `GET /api/bff/repos/:id/git/branches` | - | `BffGitBranchListResponse` |
+
+Every door that changes something answers with the status after the change, so
+a client never has to guess what a fetch, a pull, a push, a commit, a stage, an
+unstage, a discard or a reset did to the project.
+
+A project that is not there, or is not the caller's, is answered exactly as the
+projects family answers it - `No project is known under id N`, 404 - and a
+request that cannot be placed on a person is answered with the one sentence
+that means it. The batch door is not under a project's number, so the access
+guard that watches that shape does not cover it: it narrows by hand, and a
+request it cannot place on a person is refused rather than answered with
+everything.
+
+A project whose status git could not read is named in `unreadable` rather than
+left out of the map. A project that is missing from `statuses` is a project this
+answer says nothing about, and there are two reasons for that - the caller may
+not have it, which is not this answer's to give away, and git could not read
+it, which is. A client handed only the map reads the second as "nothing changed
+here", and that is not what happened.
+
+A git failure is the layer's envelope, and git's own reason travels in its
+details, because the layer's vocabulary of codes is a coarse one: `conflict`
+alone cannot tell a rejected push from a locked index, and a client that cannot
+tell them apart shows the same words for both.
+
+```json
+{ "error": { "code": "conflict", "message": "Push rejected. Pull the latest changes first, then try again.", "details": { "reason": "PUSH_REJECTED", "detail": "To github.com:owner/name.git\n ! [rejected] main -> main (fetch first)" } } }
+```
+
+The sentence a person reads is the one git's own summary says. It is not
+rewritten on the way to the screen: a sentence that says a thing twice, once
+on the server and once in the browser, is two sentences that can disagree.
 
 ### The tool servers
 

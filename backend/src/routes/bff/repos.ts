@@ -1,4 +1,4 @@
-import { Hono, type Context } from 'hono'
+import { Hono } from 'hono'
 import type { Database } from 'bun:sqlite'
 import {
   BffRepoDeleteResponseSchema,
@@ -18,6 +18,7 @@ import {
 import { canAccessRepo, canAccessRepoOwner, principalFrom } from '../../auth/ownership'
 import type { Session } from '../../auth'
 import { fail, handle, ok } from '../api-v1/respond'
+import { projectIdOf, projectOf } from './project'
 import { getRepoById, listRepos, updateRepoName } from '../../db/queries'
 import { SettingsService } from '../../services/settings'
 import {
@@ -27,7 +28,6 @@ import {
   getCurrentBranch,
   initLocalRepo,
   reconcileUserRepos,
-  resolveRepo,
   withRepoSettings,
 } from '../../services/repo'
 import type { ProjectAgentSide } from '../../services/repo/agent-side'
@@ -36,7 +36,6 @@ import type { ScheduleService } from '../../services/schedules'
 import { logger } from '../../utils/logger'
 import { ASSISTANT_REPO_ID } from '@opencode-manager/shared/utils'
 import {
-  ProjectNotFoundError,
   ProjectNotYoursError,
   UnattributedRequestError,
 } from '../../utils/errors'
@@ -97,47 +96,6 @@ export function createBffRepoRoutes(
   }>()
 
   /**
-   * Which project the client named.
-   *
-   * A number that is not a number is a question that cannot be answered -
-   * said here, once, rather than left to whatever happens to happen when it
-   * is read as one.
-   */
-  function projectIdOf(
-    c: Context,
-    raw: string | undefined,
-  ): { id: number } | { refusal: Response } {
-    if (raw === undefined || !/^\d+$/.test(raw)) {
-      return { refusal: fail(c, 400, 'bad_request', 'The project id must be a number') }
-    }
-
-    return { id: Number(raw) }
-  }
-
-  /**
-   * The project a number names, if the caller may have it.
-   *
-   * There are two reasons there might not be one: it is not here, or it is
-   * not the caller's. They are answered with the same sentence and the same
-   * status, because a status code that told them apart would let anybody
-   * sweep the numbers and learn which projects are on this server - and the
-   * assistant's number is a constant, so its existence needed no probing at
-   * all. "No project is known under id 5" is true in both cases: to the
-   * person who asked, there is none.
-   */
-  function projectOf(c: Context, id: number) {
-    const principal = principalFrom(c.get('user'))
-    if (!principal) throw new UnattributedRequestError()
-
-    const repo = resolveRepo(database, id, principal)
-    if (!repo || !canAccessRepo(database, id, principal)) {
-      throw new ProjectNotFoundError(id)
-    }
-
-    return { principal, repo }
-  }
-
-  /**
    * The projects.
    *
    * A list that cannot be attributed has no tenant to be filtered against,
@@ -185,7 +143,7 @@ export function createBffRepoRoutes(
       const named = projectIdOf(c, c.req.param('id'))
       if ('refusal' in named) return named.refusal
 
-      const { repo } = projectOf(c, named.id)
+      const { repo } = projectOf(c, database, named.id)
 
       const currentBranch =
         named.id === ASSISTANT_REPO_ID
@@ -269,7 +227,7 @@ export function createBffRepoRoutes(
         return fail(c, 403, 'forbidden', ASSISTANT_PROJECT_UNCHANGEABLE)
       }
 
-      const { repo } = projectOf(c, named.id)
+      const { repo } = projectOf(c, database, named.id)
 
       const body = await c.req.json().catch(() => undefined)
       const parsed = UpdateRepoRequestSchema.safeParse(body)
@@ -305,7 +263,7 @@ export function createBffRepoRoutes(
         return fail(c, 403, 'forbidden', ASSISTANT_PROJECT_UNCHANGEABLE)
       }
 
-      const { repo } = projectOf(c, named.id)
+      const { repo } = projectOf(c, database, named.id)
 
       scheduleService.prepareRepoDelete(named.id)
 
@@ -364,7 +322,7 @@ export function createBffRepoRoutes(
       const named = projectIdOf(c, c.req.param('id'))
       if ('refusal' in named) return named.refusal
 
-      const { principal } = projectOf(c, named.id)
+      const { principal } = projectOf(c, database, named.id)
 
       const siblings = await agentSide.siblings(
         named.id,

@@ -6,6 +6,7 @@ import { repoRoot } from '../helpers/repo-root'
 const SRC = path.join(repoRoot, 'backend/src')
 const LAYER = path.join(SRC, 'routes', 'bff', 'repos.ts')
 const LAYER_INDEX = path.join(SRC, 'routes', 'bff', 'index.ts')
+const PROJECT = path.join(SRC, 'routes', 'bff', 'project.ts')
 const MANAGER = path.join(SRC, 'routes', 'repos.ts')
 const ERRORS = path.join(SRC, 'utils', 'errors.ts')
 const SHAPE = path.join(repoRoot, 'shared/src/api/bff.ts')
@@ -238,11 +239,14 @@ describe('「项目」这一族', () => {
     // "The id you named is not a number" and "there is no project under that
     // number" are two different facts, and one sentence that covered both
     // would answer the wrong half of the question half the time.
-    const layer = fs.readFileSync(LAYER, 'utf8')
+    //
+    // The first one moved: two families ask which project the client named, so
+    // the sentence and the reading of it live in one place they both use.
+    const project = fs.readFileSync(PROJECT, 'utf8')
     const errors = fs.readFileSync(ERRORS, 'utf8')
 
-    expect(layer, '「编号不是编号」那句话不见了。').toContain('The project id must be a number')
-    expect(layer, '「编号不是编号」说得太笼统了。').toMatch(
+    expect(project, '「编号不是编号」那句话不见了。').toContain('The project id must be a number')
+    expect(project, '「编号不是编号」说得太笼统了。').toMatch(
       /fail\(c,\s*400,\s*'bad_request',\s*'The project id must be a number'\)/,
     )
 

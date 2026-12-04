@@ -5,7 +5,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSo
 import { CSS } from "@dnd-kit/utilities"
 import { listRepos, deleteRepo, updateRepoOrder, type RepoDeleteResult } from "@/api/repos"
 import { showToast } from "@/lib/toast"
-import { fetchReposGitStatus } from "@/api/git"
+import { fetchReposGitStatus, getApiErrorMessage } from "@/api/git"
 import { DeleteDialog } from "@/components/ui/delete-dialog"
 import { GitBranch, Search, GripVertical, AlertCircle } from 'lucide-react'
 import { PanelMessage } from '@/components/ui/panel-message'
@@ -201,7 +201,7 @@ export function RepoList() {
 
   const repoIds = regularRepos?.map((repo) => repo.id) || []
 
-  const { data: gitStatuses } = useQuery({
+  const { data: gitStatuses, error: gitStatusesError } = useQuery({
     queryKey: ["reposGitStatus", repoIds],
     queryFn: () => fetchReposGitStatus(repoIds),
     enabled: repoIds.length > 0,
@@ -484,6 +484,21 @@ export function RepoList() {
           onSelectionModeChange={handleSelectionModeChange}
         />
 
+        {/* A status that was refused is not a status with nothing in it. The
+            cards below show no badges when they have no status, so without
+            this line a refused batch and a clean batch look exactly alike -
+            and "nothing has changed" is the one thing a refusal does not say. */}
+        {(gitStatusesError || (gitStatuses?.unreadable.length ?? 0) > 0) && (
+          <div className="mx-2 md:mx-0 pt-3 flex items-start gap-2 text-xs text-muted-foreground">
+            <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
+            <span>
+              {gitStatusesError
+                ? getApiErrorMessage(gitStatusesError)
+                : t('repo.list.gitStatusUnreadable', { count: gitStatuses?.unreadable.length ?? 0 })}
+            </span>
+          </div>
+        )}
+
         <div className="mx-2 md:mx-0 flex-1 min-h-0">
           <div className="h-full overflow-y-auto pt-4 md:pb-0 [mask-image:linear-gradient(to_bottom,transparent,black_16px,black)]">
             {(() => {
@@ -519,7 +534,7 @@ export function RepoList() {
                               }
                               isSelected={selectedRepos.has(repo.id)}
                               onSelect={handleSelectRepo}
-                              gitStatus={gitStatuses?.get(repo.id)}
+                              gitStatus={gitStatuses?.statuses.get(repo.id)}
                               manageMode={isSelectionActive}
                               isMobile={isMobile}
                               isManualSort={isManualSort}
@@ -549,7 +564,7 @@ export function RepoList() {
                           }
                           isSelected={selectedRepos.has(repo.id)}
                           onSelect={handleSelectRepo}
-                          gitStatus={gitStatuses?.get(repo.id)}
+                          gitStatus={gitStatuses?.statuses.get(repo.id)}
                           manageMode={isSelectionActive}
                           isMobile={isMobile}
                           activityLabel={formatActivityLabel(repo.activityTimestamp)}

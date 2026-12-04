@@ -151,6 +151,47 @@ export async function installApiMocks(page: Page, overrides: Partial<MockState> 
       : json(route, { error: { code: 'not_found', message: `No project is known under id ${id}` } }, 404)
   })
 
+  // The git family is behind the layer as well, and every door answers under
+  // the name of what it is - so one wildcard cannot answer them all with one
+  // shape the way the manager's did. A mock that answered the status door with
+  // a diff would be a client reading a name that is not there.
+  const gitStatus = { branch: 'main', ahead: 0, behind: 0, files: [], hasChanges: false }
+  const gitDiff = {
+    path: 'a.txt',
+    status: 'modified',
+    diff: '',
+    additions: 0,
+    deletions: 0,
+    isBinary: false,
+  }
+  await page.route('**/api/bff/repos/*/git/**', async (route) => {
+    const pathname = new URL(route.request().url()).pathname
+    if (pathname.endsWith('/git/diff')) return json(route, { diff: '' })
+    if (pathname.endsWith('/git/diff-full')) return json(route, { diff: gitDiff })
+    if (pathname.endsWith('/git/log')) return json(route, { commits: [] })
+    if (pathname.endsWith('/git/branches')) {
+      return json(route, { branches: [], status: { ahead: 0, behind: 0 } })
+    }
+    if (pathname.includes('/git/commit/')) {
+      if (pathname.endsWith('/diff')) return json(route, { diff: gitDiff })
+      return json(route, {
+        commit: {
+          hash: 'abc123',
+          authorName: 'Test',
+          authorEmail: 'test@example.com',
+          date: '',
+          message: '',
+          files: [],
+        },
+      })
+    }
+    // Every door that changes something answers with the status after it.
+    return json(route, { status: gitStatus })
+  })
+  await page.route('**/api/bff/repos/git-status-batch', (route) =>
+    json(route, { statuses: {}, unreadable: [] }),
+  )
+
   // Registered first on purpose: Playwright matches routes last-registered-first,
   // so the catch-all must precede the specific opencode handlers below.
   await page.route('**/api/opencode/**', async (route) => {
