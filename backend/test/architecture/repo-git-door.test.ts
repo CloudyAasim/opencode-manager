@@ -295,12 +295,15 @@ describe('「项目的 git」这一族', () => {
     // The guard let the doors that left past it, and it must not have let the
     // doors that stayed past it as well: `/:id/git-credential` is still the
     // manager's, and `git` as a whole segment is what tells the two apart.
+    //
+    // What is checked is the fact, not the way the guard spells it: the
+    // manager says which paths left, and a path under `/git/` is one of them.
     const manager = codeOf(fs.readFileSync(MANAGER, 'utf8'))
 
     expect(
       manager,
       '护栏没有放行搬走的 git 门——它会拿项目那句话替一个已经不在的门作答。',
-    ).toContain('`/${raw}/git/`')
+    ).toContain("'/git/'")
     expect(
       manager,
       '护栏整个不见了——剩下的门就没有东西管着了。',

@@ -17,7 +17,6 @@ export default defineConfig({
     exclude: [
       '**/node_modules/**',
       '**/dist/**',
-      'src/routes/repos.test.ts',
       // The projects family moved behind the layer, and its tests moved with
       // it. They are Bun tests for the same reason: they mock a module the
       // way the product does, and this runner cannot do that.

@@ -108,6 +108,15 @@ seventy-five, and it still gets seventy-five.
 | `GET` | `/api/bff/repos/:id/git/log` | The commits the log has | `BffGitLogResponse` |
 | `POST` | `/api/bff/repos/:id/git/reset` | Resetting to a commit | `BffGitStatusResponse` |
 | `GET` | `/api/bff/repos/:id/git/branches` | The branches, and how far the current one is from its upstream | `BffGitBranchListResponse` |
+| `POST` | `/api/bff/repos/:id/access` | A visit that was recorded | `BffRepoAccessedResponse` |
+| `PATCH` | `/api/bff/repos/:id/git-credential` | The git credential this project uses | `BffRepoResponse` |
+| `POST` | `/api/bff/repos/:id/workspaces` | A worktree made for this project | `BffRepoWorkspaceResponse` |
+| `DELETE` | `/api/bff/repos/:id/workspaces/:workspaceId` | A worktree taken away | `BffRepoWorkspaceDeletedResponse` |
+| `POST` | `/api/bff/repos/:id/pull` | This project, brought up to date with its remote | `BffRepoResponse` |
+| `POST` | `/api/bff/repos/:id/branch/switch` | Another branch, checked out | `BffRepoResponse` |
+| `POST` | `/api/bff/repos/:id/branch/create` | Another branch, made | `BffRepoResponse` |
+| `GET` | `/api/bff/repos/:id/download` | The project, as a file | bytes (a zip) |
+| `POST` | `/api/bff/repos/:id/reset-permissions` | The permissions this project runs with, put back | `BffRepoPermissionsResetResponse` |
 | `GET` | `/api/bff/mcp` | The tool servers the agent knows | `BffMcpServerListResponse` |
 | `POST` | `/api/bff/mcp` | Adding a tool server | `AcceptedResponse` |
 | `POST` | `/api/bff/mcp/:name/connect` | Starting a tool server | `AcceptedResponse` |
@@ -669,6 +678,49 @@ tell them apart shows the same words for both.
 The sentence a person reads is the one git's own summary says. It is not
 rewritten on the way to the screen: a sentence that says a thing twice, once
 on the server and once in the browser, is two sentences that can disagree.
+
+### The work surface
+
+What you do to a project, besides looking at its git state: a visit recorded,
+the git credential it uses, a worktree made or taken away, a pull, a branch
+switched or made, the project as a file, and the permissions it runs with.
+
+These were the manager's own doors, in the manager's own shape: a bare project
+for the answers, `{"success": true}` for the two that only say they did it, and
+a flat `{"error": "..."}` for every refusal - six sentences for six facts,
+none of which said which fact it was. They answer here, in one shape: the
+answers come back under the name of what they are, and a refusal says which
+refusal it is.
+
+| Endpoint | Body | Answer |
+| --- | --- | --- |
+| `POST /api/bff/repos/:id/access` | - | `BffRepoAccessedResponse` |
+| `PATCH /api/bff/repos/:id/git-credential` | `{ "credentialId"?: string \| null }` | `BffRepoResponse` |
+| `POST /api/bff/repos/:id/workspaces` | - | `BffRepoWorkspaceResponse` |
+| `DELETE /api/bff/repos/:id/workspaces/:workspaceId` | - | `BffRepoWorkspaceDeletedResponse` |
+| `POST /api/bff/repos/:id/pull` | - | `BffRepoResponse` |
+| `POST /api/bff/repos/:id/branch/switch` | `{ "branch": string }` | `BffRepoResponse` |
+| `POST /api/bff/repos/:id/branch/create` | `{ "branch": string }` | `BffRepoResponse` |
+| `GET /api/bff/repos/:id/download` | `?includeGit=&includePaths=` | bytes (a zip) |
+| `POST /api/bff/repos/:id/reset-permissions` | - | `BffRepoPermissionsResetResponse` |
+
+The download answers in bytes rather than in the envelope: a download is a
+download, and wrapping it in JSON would only make the browser work harder to
+save what it asked for.
+
+Three of these are about work that belongs to the backend behind this server -
+a worktree made or taken away, the permissions a project runs with - so they
+are asked through the manager's answer rather than named here. The layer asks
+for the work; it does not know which backend does it.
+
+A git failure keeps git's own reason. The layer's codes are coarse: `conflict`
+alone cannot tell a rejected push from a locked index, and those two have
+different ways out. So the reason travels in the details, where a client can
+tell them apart, and the sentence a person reads is git's own.
+
+```json
+{ "error": { "code": "upstream_error", "message": "Push rejected. Pull the latest changes first, then try again.", "details": { "reason": "PUSH_REJECTED", "detail": "To github.com:owner/name.git\n ! [rejected] main -> main (fetch first)" } } }
+```
 
 ### The tool servers
 

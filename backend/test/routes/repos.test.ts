@@ -1,7 +1,6 @@
 import { Hono } from 'hono'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { Database } from 'bun:sqlite'
-import { createStubOpenCodeClient } from '../helpers/stub-opencode-client'
 
 const defaultPrepare = () => ({ get: vi.fn(), all: vi.fn(() => []), run: vi.fn() })
 
@@ -101,21 +100,14 @@ vi.mock('../../src/services/opencode-single-server', () => ({
   },
 }))
 
-import { Readable } from 'stream'
 import * as db from '../../src/db/queries'
 import * as repoService from '../../src/services/repo'
-import * as archiveService from '../../src/services/archive'
 import { createRepoRoutes } from '../../src/routes/repos'
 import { opencodeServerManager } from '../../src/services/opencode-single-server'
-import type { GitAuthService } from '../../src/services/git-auth'
 import type { ScheduleService } from '../../src/services/schedules'
 import type { AssistantModeStatus, Repo } from '@opencode-manager/shared/types'
 import { ASSISTANT_REPO_ID } from '@opencode-manager/shared/utils'
 import { getAssistantModeStatus, ensureAssistantMode, buildAssistantRepo } from '../../src/services/assistant-mode'
-
-const mockGitAuthService = {
-  getGitEnvironment: vi.fn().mockReturnValue({})
-} as unknown as GitAuthService
 
 const mockPrepareRepoDelete = vi.fn()
 const mockScheduleService = {
@@ -143,8 +135,8 @@ function createMockRepo(overrides: Partial<Repo> = {}): Repo {
  *
  * The doors that used to refuse one they cannot - the listing and the
  * discovery - moved behind the layer with their tests, so the tests that
- * arrive as a real session now are about the doors that stayed: the access
- * marker, the work surfaces, the git operations.
+ * arrive as a real session now are about the doors that stayed: the assistant
+ * mode and the schedules.
  */
 function asSession(app: Hono, user = { id: 'u-1', role: 'user', username: 'alice' }) {
   return new Hono<{ Variables: { user: { id: string; role: string; username: string } } }>()
@@ -160,9 +152,11 @@ function asSession(app: Hono, user = { id: 'u-1', role: 'user', username: 'alice
  *
  * The project itself - the listing, the read, the create, the rename, the
  * delete, the order, the siblings, the discovery - moved behind the layer,
- * and its tests moved with it into `bff-repos.test.ts`. What stayed here is
- * the rest of a project's surface: the access marker, the assistant mode,
- * the git operations, the work surfaces, the schedules.
+ * and its tests moved with it into `bff-repos.test.ts`. The work surface
+ * moved with it too - the access marker, the credential, the worktrees, the
+ * pull, the branches, the download, the permissions - and its tests moved
+ * into `bff-repo-actions.test.ts`. What stayed here is the rest of a
+ * project's surface: the assistant mode and the schedules.
  *
  * So this file is the manager's half of the family, and the other half is
  * the layer's - and the doors in between are gone: "the manager does not
@@ -182,14 +176,13 @@ describe('Repo Routes', () => {
       updatedAt: Date.now(),
     })
     vi.mocked(db.getRepoGitCredentialId).mockReturnValue(null)
-    // The two mocks the list route leans on, restored here for the same
+    // The mocks the list route leans on, restored here for the same
     // reason the ones above are: `vi.clearAllMocks()` forgets recorded calls
     // but keeps implementations, so a test that makes one of these throw -
     // or reject - leaves it that way for every test that runs after it.
     // The 401 case then read a list that threw and answered 500 instead,
     // and it only did so when the shuffled order put the throwing test
-    // first. `vi.mocked(db.updateLastAccessed).mockReset()` below is the
-    // same lesson, already learned once in this file.
+    // first.
     vi.mocked(db.listRepos).mockReturnValue([])
     vi.mocked(repoService.reconcileUserRepos).mockResolvedValue({
       registeredCount: 0,
@@ -199,80 +192,11 @@ describe('Repo Routes', () => {
     })
   })
 
-  describe('POST /:id/access', () => {
-    beforeEach(() => {
-      // The 500 test in this block makes updateLastAccessed throw, and
-      // vi.clearAllMocks() resets calls but not implementations - so the 200
-      // test inherited the throw and got a 500 whenever it ran second.
-      vi.mocked(db.updateLastAccessed).mockReset()
-    })
-
-    it('should return 404 when repo not found', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/access', { method: 'POST' })
-
-      expect(res.status).toBe(404)
-      const body = await res.json() as { error: string }
-      expect(body.error).toMatch(/^No project is known under id \d+$/)
-    })
-
-    it('should return 200 and call updateLastAccessed when repo exists', async () => {
-      const mockRepo = {
-        id: 1,
-        repoUrl: 'https://github.com/test/repo',
-        localPath: 'repos/test-repo',
-        fullPath: '/Users/test/repos/test-repo',
-        sourcePath: '/Users/test/repos/test-repo',
-        branch: 'main',
-        defaultBranch: 'main',
-        cloneStatus: 'ready' as const,
-        clonedAt: Date.now(),
-        lastAccessedAt: Date.now()
-      }
-      vi.mocked(db.getRepoById).mockReturnValue(mockRepo)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/access', { method: 'POST' })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as { success: boolean }
-      expect(body.success).toBe(true)
-      expect(db.updateLastAccessed).toHaveBeenCalledWith(mockDb, 1)
-    })
-
-    it('should return 500 when updateLastAccessed throws', async () => {
-      const mockRepo = {
-        id: 1,
-        repoUrl: 'https://github.com/test/repo',
-        localPath: 'repos/test-repo',
-        fullPath: '/Users/test/repos/test-repo',
-        sourcePath: '/Users/test/repos/test-repo',
-        branch: 'main',
-        defaultBranch: 'main',
-        cloneStatus: 'ready' as const,
-        clonedAt: Date.now()
-      }
-      vi.mocked(db.getRepoById).mockReturnValue(mockRepo)
-      vi.mocked(db.updateLastAccessed).mockImplementation(() => {
-        throw new Error('Database error')
-      })
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/access', { method: 'POST' })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('Database error')
-    })
-  })
-
   describe('GET /:id/assistant-mode', () => {
     it('should return 404 when repo not found', async () => {
       vi.mocked(db.getRepoById).mockReturnValue(null)
 
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+      const app = createRepoRoutes(mockDb, mockScheduleService)
       const res = await app.request('/1/assistant-mode', { method: 'GET' })
 
       expect(res.status).toBe(404)
@@ -307,7 +231,7 @@ describe('Repo Routes', () => {
 
       vi.mocked(getAssistantModeStatus).mockResolvedValue(mockStatus)
 
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+      const app = createRepoRoutes(mockDb, mockScheduleService)
       const res = await app.request('/1/assistant-mode', { method: 'GET' })
 
       expect(res.status).toBe(200)
@@ -323,7 +247,7 @@ describe('Repo Routes', () => {
     it('should return 404 when repo not found', async () => {
       vi.mocked(db.getRepoById).mockReturnValue(null)
 
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+      const app = createRepoRoutes(mockDb, mockScheduleService)
       const res = await app.request('/1/assistant-mode', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -362,7 +286,7 @@ describe('Repo Routes', () => {
 
       vi.mocked(ensureAssistantMode).mockResolvedValue(mockStatus)
 
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+      const app = createRepoRoutes(mockDb, mockScheduleService)
       const res = await app.request('/1/assistant-mode', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -401,7 +325,7 @@ describe('Repo Routes', () => {
 
       vi.mocked(ensureAssistantMode).mockRejectedValue(new Error('Test error'))
 
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+      const app = createRepoRoutes(mockDb, mockScheduleService)
       const res = await app.request('/1/assistant-mode', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -409,382 +333,6 @@ describe('Repo Routes', () => {
       })
 
       expect(res.status).toBe(500)
-    })
-  })
-
-  describe('POST /:id/reset-permissions', () => {
-    it('should return 404 when repo not found', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/reset-permissions', { method: 'POST' })
-
-      expect(res.status).toBe(404)
-    })
-
-    it('should return 400 without disposing when repo has no directory', async () => {
-      const mockRepo = {
-        id: 1,
-        repoUrl: undefined,
-        localPath: 'assistant',
-        fullPath: '',
-        sourcePath: undefined,
-        branch: undefined,
-        defaultBranch: 'main',
-        cloneStatus: 'ready' as const,
-        clonedAt: Date.now(),
-      }
-      vi.mocked(db.getRepoById).mockReturnValue(mockRepo)
-
-      const forward = vi.fn(async () => new Response(JSON.stringify(true), { status: 200 }))
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient({ forward }))
-      const res = await app.request('/1/reset-permissions', { method: 'POST' })
-
-      expect(res.status).toBe(400)
-      expect(forward).not.toHaveBeenCalled()
-    })
-
-    it('should dispose only the repo directory and return success', async () => {
-      const mockRepo = {
-        id: 1,
-        repoUrl: 'https://github.com/test/repo',
-        localPath: 'repos/test-repo',
-        fullPath: '/tmp/test-repo',
-        sourcePath: '/tmp/test-repo/.git',
-        branch: 'main',
-        defaultBranch: 'main',
-        cloneStatus: 'ready' as const,
-        clonedAt: Date.now(),
-      }
-      vi.mocked(db.getRepoById).mockReturnValue(mockRepo)
-
-      const forward = vi.fn(async () => new Response(JSON.stringify(true), { status: 200 }))
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient({ forward }))
-      const res = await app.request('/1/reset-permissions', { method: 'POST' })
-
-      expect(res.status).toBe(200)
-      expect(forward).toHaveBeenCalledWith({
-        method: 'POST',
-        path: '/instance/dispose',
-        directory: '/tmp/test-repo',
-      })
-    })
-  })
-
-  describe('PATCH /:id/git-credential', () => {
-    it('should return 404 when the repo does not exist', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/git-credential', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credentialId: 'cred-1' }),
-      })
-
-      expect(res.status).toBe(404)
-    })
-
-    it('should return 400 when the credential is not in settings', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-      mockGetSettings.mockReturnValue({ preferences: { repoOrder: [], gitCredentials: [] }, updatedAt: Date.now() })
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/git-credential', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credentialId: 'cred-1' }),
-      })
-
-      expect(res.status).toBe(400)
-      expect(db.setRepoGitCredentialId).not.toHaveBeenCalled()
-    })
-
-    it('should set the credential and return the updated repo', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-      mockGetSettings.mockReturnValue({
-        preferences: { repoOrder: [], gitCredentials: [{ id: 'cred-1', name: 'test', host: 'github.com' }] },
-        updatedAt: Date.now(),
-      })
-      vi.mocked(db.getRepoGitCredentialId).mockReturnValue('cred-1')
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/git-credential', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credentialId: 'cred-1' }),
-      })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as Repo
-      expect(body.gitCredentialId).toBe('cred-1')
-      expect(db.setRepoGitCredentialId).toHaveBeenCalledWith(mockDb, 1, 'cred-1')
-    })
-
-    it('should clear the credential when none is provided', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-      vi.mocked(db.getRepoGitCredentialId).mockReturnValue(null)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/git-credential', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credentialId: '' }),
-      })
-
-      expect(res.status).toBe(200)
-      expect(db.setRepoGitCredentialId).toHaveBeenCalledWith(mockDb, 1, null)
-    })
-
-    it('should return 500 when reading the repo throws', async () => {
-      vi.mocked(db.getRepoById).mockImplementation(() => {
-        throw new Error('repo failed')
-      })
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/git-credential', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credentialId: 'cred-1' }),
-      })
-
-      expect(res.status).toBe(500)
-    })
-  })
-
-  describe('POST /:id/pull', () => {
-    it('should pull the repo and return the refreshed repo', async () => {
-      const repo = createMockRepo({ id: 3 })
-      vi.mocked(repoService.pullRepo).mockResolvedValue(undefined)
-      vi.mocked(db.getRepoById).mockReturnValue(repo)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/3/pull', { method: 'POST' })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as Repo
-      expect(body.id).toBe(3)
-      expect(repoService.pullRepo).toHaveBeenCalledWith(mockDb, mockGitAuthService, 3)
-    })
-
-    it('should return 500 when pulling throws', async () => {
-      vi.mocked(repoService.pullRepo).mockRejectedValue(new Error('pull failed'))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/3/pull', { method: 'POST' })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('pull failed')
-    })
-  })
-
-  describe('POST /:id/branch/switch', () => {
-    it('should return 404 when the repo does not exist', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/branch/switch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ branch: 'feature' }),
-      })
-
-      expect(res.status).toBe(404)
-    })
-
-    it('should return 400 when the branch is missing', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/branch/switch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-
-      expect(res.status).toBe(400)
-    })
-
-    it('should switch the branch and return the current branch', async () => {
-      const repo = createMockRepo({ id: 1 })
-      vi.mocked(db.getRepoById).mockReturnValue(repo)
-      vi.mocked(repoService.switchBranch).mockResolvedValue(undefined)
-      vi.mocked(repoService.getCurrentBranch).mockResolvedValue('feature')
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/branch/switch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ branch: 'feature' }),
-      })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as Repo & { currentBranch?: string }
-      expect(body.currentBranch).toBe('feature')
-      expect(repoService.switchBranch).toHaveBeenCalledWith(mockDb, mockGitAuthService, 1, 'feature')
-    })
-
-    it('should return 500 when switching the branch throws', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-      vi.mocked(repoService.switchBranch).mockRejectedValue(new Error('switch failed'))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/branch/switch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ branch: 'feature' }),
-      })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('switch failed')
-    })
-  })
-
-  describe('POST /:id/branch/create', () => {
-    it('should return 404 when the repo does not exist', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/branch/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ branch: 'feature' }),
-      })
-
-      expect(res.status).toBe(404)
-    })
-
-    it('should return 400 when the branch is missing', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/branch/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-
-      expect(res.status).toBe(400)
-    })
-
-    it('should create the branch and return the current branch', async () => {
-      const repo = createMockRepo({ id: 1 })
-      vi.mocked(db.getRepoById).mockReturnValue(repo)
-      vi.mocked(repoService.createBranch).mockResolvedValue(undefined)
-      vi.mocked(repoService.getCurrentBranch).mockResolvedValue('feature')
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/branch/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ branch: 'feature' }),
-      })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as Repo & { currentBranch?: string }
-      expect(body.currentBranch).toBe('feature')
-      expect(repoService.createBranch).toHaveBeenCalledWith(mockDb, mockGitAuthService, 1, 'feature')
-    })
-
-    it('should return 500 when creating the branch throws', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-      vi.mocked(repoService.createBranch).mockRejectedValue(new Error('create failed'))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/branch/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ branch: 'feature' }),
-      })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('create failed')
-    })
-  })
-
-  describe('GET /:id/download', () => {
-    it('should return 404 when the repo does not exist', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/download', { method: 'GET' })
-
-      expect(res.status).toBe(404)
-    })
-
-    it('should stream the archive with the requested options', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1, fullPath: '/tmp/repos/test-repo' }))
-      vi.mocked(archiveService.createRepoArchive).mockResolvedValue('/tmp/repo-archive.zip')
-      vi.mocked(archiveService.getArchiveSize).mockResolvedValue(3)
-      vi.mocked(archiveService.getArchiveStream).mockReturnValue(
-        Readable.from(['zip']) as unknown as ReturnType<typeof archiveService.getArchiveStream>,
-      )
-      vi.mocked(archiveService.deleteArchive).mockResolvedValue(undefined)
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/download?includeGit=true&includePaths=src,docs', { method: 'GET' })
-
-      expect(res.status).toBe(200)
-      expect(res.headers.get('Content-Type')).toBe('application/zip')
-      // Both forms of the name, per RFC 6266: the quoted one for a client
-      // that reads only that, and the extended one carrying the real name.
-      expect(res.headers.get('Content-Disposition')).toBe(
-        'attachment; filename="test-repo.zip"; filename*=UTF-8\'\'test-repo.zip',
-      )
-      expect(res.headers.get('Content-Length')).toBe('3')
-      expect(archiveService.createRepoArchive).toHaveBeenCalledWith('/tmp/repos/test-repo', {
-        includeGit: true,
-        includePaths: ['src', 'docs'],
-      })
-
-      const body = await res.text()
-      expect(body).toBe('zip')
-      await vi.waitFor(() => {
-        expect(archiveService.deleteArchive).toHaveBeenCalledWith('/tmp/repo-archive.zip')
-      })
-    })
-
-    it('should return 500 when archive creation throws', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-      vi.mocked(archiveService.createRepoArchive).mockRejectedValue(new Error('archive failed'))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/1/download', { method: 'GET' })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('archive failed')
-    })
-  })
-
-  describe('POST /:id/reset-permissions upstream failure', () => {
-    it('should return 500 when the upstream dispose fails', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-      const forward = vi.fn(async () => new Response('nope', { status: 500 }))
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient({ forward }))
-      const res = await app.request('/1/reset-permissions', { method: 'POST' })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('Failed to reset permissions')
-    })
-
-    it('should return 500 when forwarding throws', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 1 }))
-      const forward = vi.fn(async () => {
-        throw new Error('forward failed')
-      })
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient({ forward }))
-      const res = await app.request('/1/reset-permissions', { method: 'POST' })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('forward failed')
     })
   })
 
@@ -805,7 +353,7 @@ describe('Repo Routes', () => {
       }
       vi.mocked(getAssistantModeStatus).mockResolvedValue(status)
 
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+      const app = createRepoRoutes(mockDb, mockScheduleService)
       const res = await app.request('/0/assistant-mode', { method: 'GET' })
 
       expect(res.status).toBe(200)
@@ -828,7 +376,7 @@ describe('Repo Routes', () => {
       }
       vi.mocked(ensureAssistantMode).mockResolvedValue(status)
 
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+      const app = createRepoRoutes(mockDb, mockScheduleService)
       const res = await app.request('/0/assistant-mode', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -846,7 +394,7 @@ describe('Repo Routes', () => {
       vi.mocked(buildAssistantRepo).mockReturnValue(assistantRepo)
       vi.mocked(getAssistantModeStatus).mockRejectedValue(new Error('assistant failed'))
 
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+      const app = createRepoRoutes(mockDb, mockScheduleService)
       const res = await app.request('/0/assistant-mode', { method: 'GET' })
 
       expect(res.status).toBe(500)
@@ -862,8 +410,8 @@ describe('Repo Routes', () => {
       // row existed and 404 when it did not.
       //
       // It is asked on a door the manager still serves: the project's own
-      // doors moved to the layer, and the guard lets those past - so asking
-      // it about them would have tested nothing.
+      // doors and the work surface moved to the layer, and the guard lets
+      // those past - so asking it about them would have tested nothing.
       const stranger = { id: 'stranger-1', role: 'user', username: 'stranger' }
       const mockOwnerRow = (row: { user_id: string } | undefined) => {
         vi.mocked(mockDb.prepare).mockReturnValue({ get: () => row, all: () => [], run: () => undefined } as never)
@@ -872,7 +420,7 @@ describe('Repo Routes', () => {
       vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 42, userId: 'someone-else' }))
       mockOwnerRow({ user_id: 'someone-else' })
 
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+      const app = createRepoRoutes(mockDb, mockScheduleService)
       const withSession = new Hono<{ Variables: { user: { id: string; role: string; username: string } } }>()
         .use('*', async (c, next) => {
           c.set('user', stranger as never)
@@ -880,36 +428,12 @@ describe('Repo Routes', () => {
         })
         .route('/', app)
 
-      const denied = await withSession.request('/42/access', { method: 'POST' })
+      const denied = await withSession.request('/42/assistant-mode')
       mockOwnerRow(undefined)
-      const absent = await withSession.request('/99/access', { method: 'POST' })
+      const absent = await withSession.request('/99/assistant-mode')
 
       expect(denied.status, '存在的仓库与不存在的仓库必须给出同一个状态码').toBe(absent.status)
       expect(denied.status).toBe(404)
-    })
-  })
-  describe('git 凭据按仓库归属人的命名空间校验', () => {
-    it('a key saved under the owner is accepted for their repository', async () => {
-      // The write path for credentials has always been per-user. This check
-      // was the last place still reading the process-wide namespace, so every
-      // key a person had saved was rejected here with "Credential not found" -
-      // and the suite stayed green, because nothing set a credential through
-      // this route for a non-default owner.
-      vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 42, userId: 'owner-1' }))
-      vi.mocked(db.setRepoGitCredentialId).mockReturnValue(undefined)
-      mockGetSettings.mockReturnValue({
-        preferences: { gitCredentials: [{ id: 'cred-1', name: 'k', host: 'github.com', token: 't' }] },
-      })
-
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
-      const res = await app.request('/42/git-credential', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credentialId: 'cred-1' }),
-      })
-
-      expect(mockGetSettings).toHaveBeenCalledWith('owner-1')
-      expect(res.status, '用户自己存的凭据被判成不存在').toBe(200)
     })
   })
 
@@ -964,6 +488,19 @@ describe('Repo Routes', () => {
       ['GET', '/1/git/log'],
       ['POST', '/1/git/reset'],
       ['GET', '/1/git/branches'],
+      // The work surface went with them: what you do to a project besides
+      // looking at its git state. The guard lets them past - it has to, or it
+      // would answer for a door that is not there - and what answers is the
+      // server's own "there is no such door".
+      ['POST', '/1/access'],
+      ['PATCH', '/1/git-credential'],
+      ['POST', '/1/workspaces'],
+      ['DELETE', '/1/workspaces/wrk_test'],
+      ['POST', '/1/pull'],
+      ['POST', '/1/branch/switch'],
+      ['POST', '/1/branch/create'],
+      ['GET', '/1/download'],
+      ['POST', '/1/reset-permissions'],
     ]
 
     for (const [method, path] of MOVED) {
@@ -974,7 +511,7 @@ describe('Repo Routes', () => {
           run: () => undefined,
         } as never)
 
-        const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+        const app = createRepoRoutes(mockDb, mockScheduleService)
         const res = await asSession(app, stranger).request(path, { method })
         const body = await res.text()
 
@@ -998,7 +535,7 @@ describe('Repo Routes', () => {
       } as never)
       vi.mocked(db.getRepoById).mockReturnValue(createMockRepo({ id: 42, userId: 'someone-else' }))
 
-      const app = createRepoRoutes(mockDb, mockGitAuthService, mockScheduleService, createStubOpenCodeClient())
+      const app = createRepoRoutes(mockDb, mockScheduleService)
       const withSession = new Hono<{ Variables: { user: { id: string; role: string; username: string } } }>()
         .use('*', async (c, next) => {
           c.set('user', stranger as never)

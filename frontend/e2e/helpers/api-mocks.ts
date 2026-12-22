@@ -151,6 +151,57 @@ export async function installApiMocks(page: Page, overrides: Partial<MockState> 
       : json(route, { error: { code: 'not_found', message: `No project is known under id ${id}` } }, 404)
   })
 
+  // The work surface of a project is behind the layer as well, and each of
+  // its doors answers under the name of what it is: the project, the
+  // workspace, the visit that was recorded. A mock that answered them with
+  // the manager's bare shape would be a client reading a name that is not
+  // there - and a path that is not answered here reaches the real server.
+  await page.route('**/api/bff/repos/*/access', (route) => json(route, { accessed: true }))
+  await page.route('**/api/bff/repos/*/git-credential', (route) =>
+    json(route, { repo: state.repos[0] }),
+  )
+  await page.route('**/api/bff/repos/*/workspaces', (route) =>
+    json(route, {
+      workspace: {
+        id: 'wrk_mock',
+        type: 'worktree',
+        name: 'mock',
+        branch: 'main',
+        directory: DEFAULT_REPO.fullPath,
+      },
+    }),
+  )
+  await page.route('**/api/bff/repos/*/workspaces/*', (route) => json(route, { deleted: true }))
+  await page.route('**/api/bff/repos/*/pull', (route) => json(route, { repo: state.repos[0] }))
+  await page.route('**/api/bff/repos/*/branch/switch', (route) =>
+    json(route, { repo: state.repos[0] }),
+  )
+  await page.route('**/api/bff/repos/*/branch/create', (route) =>
+    json(route, { repo: state.repos[0] }),
+  )
+  await page.route('**/api/bff/repos/*/reset-permissions', (route) =>
+    json(route, { permissionsReset: true }),
+  )
+  // The download answers in bytes: a download is a download, and wrapping it
+  // in JSON would only make the browser work harder to save it.
+  await page.route('**/api/bff/repos/*/download', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/zip',
+      body: 'PK',
+    }),
+  )
+
+  // The manager's own doors for the work surface are closed. The client used
+  // to ask them directly, and a mock that quietly answered the old call
+  // would hide a client that went back to asking the manager.
+  await page.route(
+    /.*\/api\/repos\/\d+\/(access|git-credential|workspaces|pull|branch\/switch|branch\/create|download|reset-permissions)(\/.*)?(\?.*)?$/,
+    () => {
+      throw new Error('The client asked the manager for the work surface; it must ask the layer instead')
+    },
+  )
+
   // The git family is behind the layer as well, and every door answers under
   // the name of what it is - so one wildcard cannot answer them all with one
   // shape the way the manager's did. A mock that answered the status door with

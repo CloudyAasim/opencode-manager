@@ -986,4 +986,88 @@ export const BffGitFailureDetailsSchema = z.object({
 })
 export type BffGitFailureDetails = z.infer<typeof BffGitFailureDetailsSchema>
 
+/**
+ * The work surface: what you do to a project, besides looking at its git state.
+ *
+ * These doors were the manager's own, in the manager's own shape: a bare
+ * project for the answers, `{"success": true}` for the two that only say they
+ * did it, and a flat `{"error": "..."}` for every refusal - six different
+ * sentences for six different facts, none of which said which fact it was.
+ *
+ * So they answer here, under the name of what they are.
+ */
+
+/**
+ * A workspace, as this layer names it.
+ *
+ * The worktree an agent works in is not the project's own shape - it is the
+ * backend's - so the fields that describe it are named here, and the project
+ * it belongs to is not among them: the project is the number in the path, and
+ * a client that had to be told which project a workspace belongs to would be
+ * told a thing it already knew.
+ */
+export const BffRepoWorkspaceSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  name: z.string().nullable().optional(),
+  branch: z.string().nullable().optional(),
+  directory: z.string().nullable().optional(),
+})
+export type BffRepoWorkspace = z.infer<typeof BffRepoWorkspaceSchema>
+
+/**
+ * A workspace that was made.
+ */
+export const BffRepoWorkspaceResponseSchema = z.object({
+  workspace: BffRepoWorkspaceSchema,
+})
+export type BffRepoWorkspaceResponse = z.infer<typeof BffRepoWorkspaceResponseSchema>
+
+/**
+ * A workspace that is gone.
+ */
+export const BffRepoWorkspaceDeletedResponseSchema = z.object({
+  deleted: z.literal(true),
+})
+export type BffRepoWorkspaceDeletedResponse = z.infer<typeof BffRepoWorkspaceDeletedResponseSchema>
+
+/**
+ * A visit that was recorded.
+ *
+ * The door exists so that the list of projects knows which ones were opened
+ * and when; it has nothing else to say, and it says that.
+ */
+export const BffRepoAccessedResponseSchema = z.object({
+  accessed: z.literal(true),
+})
+export type BffRepoAccessedResponse = z.infer<typeof BffRepoAccessedResponseSchema>
+
+/**
+ * Permissions that were reset.
+ */
+export const BffRepoPermissionsResetResponseSchema = z.object({
+  permissionsReset: z.literal(true),
+})
+export type BffRepoPermissionsResetResponse = z.infer<typeof BffRepoPermissionsResetResponseSchema>
+
+/**
+ * The branch to work on.
+ */
+export const BffRepoBranchRequestSchema = z.object({
+  branch: z.string().min(1),
+})
+export type BffRepoBranchRequest = z.infer<typeof BffRepoBranchRequestSchema>
+
+/**
+ * The git credential to use.
+ *
+ * An absent credential means "the one this project had"; an empty string
+ * means "none" - the two are different requests, so the empty one is spelled
+ * rather than left to the difference between "absent" and "empty".
+ */
+export const BffRepoGitCredentialRequestSchema = z.object({
+  credentialId: z.string().nullable().optional(),
+})
+export type BffRepoGitCredentialRequest = z.infer<typeof BffRepoGitCredentialRequestSchema>
+
 

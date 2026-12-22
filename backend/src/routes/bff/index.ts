@@ -18,6 +18,7 @@ import { createBffProviderAuthRoutes } from './provider-auth'
 import { createBffConfigurationRoutes } from './config'
 import { createBffRepoRoutes } from './repos'
 import { createBffRepoGitRoutes } from './repo-git'
+import { createBffRepoActionRoutes } from './repo-actions'
 import type { ProjectAgentSide } from '../../services/repo/agent-side'
 import type { GitAuthService } from '../../services/git-auth'
 import type { ScheduleService } from '../../services/schedules'
@@ -106,4 +107,5 @@ export function mountBffRepoRoutes(
 ) {
   app.route('/repos', createBffRepoRoutes(database, gitAuthService, scheduleService, agentSide))
   app.route('/repos', createBffRepoGitRoutes(database, gitAuthService))
+  app.route('/repos', createBffRepoActionRoutes(database, gitAuthService, agentSide))
 }

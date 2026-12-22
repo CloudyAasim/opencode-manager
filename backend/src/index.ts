@@ -506,7 +506,7 @@ protectedApi.use('/*', async (c, next) => {
   await runWithAccessScope({ roots, browseRoot, repoBase, username: principal?.username ?? null }, () => next())
 })
 
-protectedApi.route('/repos', createRepoRoutes(db, gitAuthService, scheduleService, openCodeClient))
+protectedApi.route('/repos', createRepoRoutes(db, scheduleService))
 protectedApi.route('/admin/users', createAdminUserRoutes(userAdminService, {
   onUserWillBeDeleted: (id) => terminalManager.closeAllForUser(id),
 }))

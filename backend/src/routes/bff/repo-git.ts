@@ -53,29 +53,32 @@ import { CommitNotFoundError, UnattributedRequestError } from '../../utils/error
  * vocabulary of codes is a coarse one, and "conflict" alone cannot tell a
  * rejected push from a locked index.
  */
+/**
+ * What the layer calls the kind of refusal git reported.
+ *
+ * Git's own vocabulary is finer than this layer's - it has fourteen reasons
+ * and this has ten - so the reason itself travels in the details, and this
+ * only says which kind of "no" it was. A client that has to tell a rejected
+ * push from a locked index reads the reason; a client that only has to say
+ * "that did not work" reads this.
+ *
+ * It is exported because the work surface answers git failures too, and a
+ * client that meets one in either family has to read it the same way.
+ */
+export const LAYER_CODE_FOR_GIT_STATUS: Record<number, ApiErrorCode> = {
+  400: 'bad_request',
+  401: 'unauthorized',
+  403: 'forbidden',
+  404: 'not_found',
+  409: 'conflict',
+  504: 'upstream_error',
+}
+
 export function createBffRepoGitRoutes(database: Database, gitAuthService: GitAuthService) {
   const app = new Hono<{ Variables: { session: Session['session']; user: Session['user'] } }>()
   const settingsService = new SettingsService(database)
   const credentialProvider = new CredentialProvider(database)
   const git = new GitService(gitAuthService, settingsService, credentialProvider)
-
-  /**
-   * What the layer calls the kind of refusal git reported.
-   *
-   * Git's own vocabulary is finer than this layer's - it has fourteen reasons
-   * and this has ten - so the reason itself travels in the details, and this
-   * only says which kind of "no" it was. A client that has to tell a rejected
-   * push from a locked index reads the reason; a client that only has to say
-   * "that did not work" reads this.
-   */
-  const LAYER_CODE_FOR_GIT_STATUS: Record<number, ApiErrorCode> = {
-    400: 'bad_request',
-    401: 'unauthorized',
-    403: 'forbidden',
-    404: 'not_found',
-    409: 'conflict',
-    504: 'upstream_error',
-  }
 
   /**
    * A git failure, in this layer's envelope.

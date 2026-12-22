@@ -10,6 +10,7 @@ import { allMigrations } from '../../src/db/migrations'
 import { createRepoRoutes } from '../../src/routes/repos'
 import { createBffRepoRoutes } from '../../src/routes/bff/repos'
 import { createBffRepoGitRoutes } from '../../src/routes/bff/repo-git'
+import { createBffRepoActionRoutes } from '../../src/routes/bff/repo-actions'
 import { createProjectAgentSide } from '../../src/services/repo/agent-side'
 import { createScheduleRoutes } from '../../src/routes/schedules'
 import { createInternalRepoRoutes } from '../../src/routes/internal/repos'
@@ -377,15 +378,7 @@ function createHarness(): Harness {
       if (!caller) return c.json({ error: 'Unauthorized' }, 401)
       await next()
     })
-    app.route(
-      '/repos',
-      createRepoRoutes(
-        db,
-        STUB_GIT_AUTH,
-        scheduleService,
-        createStubOpenCodeClient({ getJson: (async () => []) as never }),
-      ),
-    )
+    app.route('/repos', createRepoRoutes(db, scheduleService))
     // The project itself moved behind the layer, and the rows that are about
     // the project are asked of the layer now. So did the git operations on it -
     // the manager keeps the rest of a project's surface, the work surfaces and
@@ -400,6 +393,17 @@ function createHarness(): Harness {
       ),
     )
     app.route('/bff/repos', createBffRepoGitRoutes(db, STUB_GIT_AUTH))
+    // The work surface moved with them: what you do to a project besides
+    // looking at its git state. It is asked of the layer for the same reason -
+    // the manager does not serve it any more.
+    app.route(
+      '/bff/repos',
+      createBffRepoActionRoutes(
+        db,
+        STUB_GIT_AUTH,
+        createProjectAgentSide(db, createStubOpenCodeClient({ getJson: (async () => []) as never })),
+      ),
+    )
     app.route('/schedules', createScheduleRoutes(scheduleService, db))
     app.route('/internal/repos', createInternalRepoRoutes(db, new SettingsService(db)))
     app.route('/session-pins', createSessionPinRoutes(db))
@@ -451,7 +455,38 @@ const CROSS_TENANT_RESOURCES: ResourceRow[] = [
   { resource: '项目的兄弟项目', method: 'GET', path: `/bff/repos/${FIXTURE.bob}/siblings` },
   { resource: '项目改名', method: 'PATCH', path: `/bff/repos/${FIXTURE.bob}`, body: { name: 'renamed' } },
   { resource: '项目删除', method: 'DELETE', path: `/bff/repos/${FIXTURE.bob}` },
-  { resource: '项目访问记录', method: 'POST', path: `/repos/${FIXTURE.bob}/access` },
+  // The work surface moved behind the layer with the rest of the project's
+  // doors, so it is asked of the layer now - and it is asked of the layer for
+  // the same reason: a project is a tenant resource, and the person it belongs
+  // to is the only one who may work on it.
+  { resource: '项目访问记录', method: 'POST', path: `/bff/repos/${FIXTURE.bob}/access` },
+  {
+    resource: '项目的 git 凭据',
+    method: 'PATCH',
+    path: `/bff/repos/${FIXTURE.bob}/git-credential`,
+    body: { credentialId: null },
+  },
+  { resource: '项目的工作区', method: 'POST', path: `/bff/repos/${FIXTURE.bob}/workspaces` },
+  {
+    resource: '项目的工作区删除',
+    method: 'DELETE',
+    path: `/bff/repos/${FIXTURE.bob}/workspaces/wrk_matrix`,
+  },
+  { resource: '项目的拉取', method: 'POST', path: `/bff/repos/${FIXTURE.bob}/pull` },
+  {
+    resource: '项目的切分支',
+    method: 'POST',
+    path: `/bff/repos/${FIXTURE.bob}/branch/switch`,
+    body: { branch: 'matrix-switched' },
+  },
+  {
+    resource: '项目的新分支',
+    method: 'POST',
+    path: `/bff/repos/${FIXTURE.bob}/branch/create`,
+    body: { branch: 'matrix-created' },
+  },
+  { resource: '项目的下载', method: 'GET', path: `/bff/repos/${FIXTURE.bob}/download` },
+  { resource: '项目的权限重置', method: 'POST', path: `/bff/repos/${FIXTURE.bob}/reset-permissions` },
 ]
 
 describe('授权矩阵：行为上，每个人只看自己的项目', () => {

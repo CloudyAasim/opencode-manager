@@ -21,9 +21,12 @@ import type { DiscoverReposResponse, AssistantModeStatus, AssistantModeInitReque
  * comes back under the name of what it is, and a refusal comes back as the
  * refusal that means it.
  *
- * The doors that are still the manager's own - the git operations, the
- * workspaces, the assistant's own directory - are still asked of the
- * manager, because they are not this family yet.
+ * The work surface of a project - what you do to a project besides looking
+ * at its git state - moved the same way: nine doors that answered in the
+ * manager's own shape now answer here, under the name of what they are.
+ *
+ * The assistant's own directory is still the manager's: it is a directory on
+ * this server's disk, and the disk is the manager's business.
  */
 export interface CreateRepoOptions {
   repoUrl?: string
@@ -111,16 +114,34 @@ export async function getRepoSiblings(id: number): Promise<RepoSibling[]> {
   return body.siblings
 }
 
+/**
+ * A worktree taken away.
+ *
+ * The layer names the fact that it is gone, and the name is the whole
+ * answer: a client that threw the body away would be saying "it is gone"
+ * about a door that never said so, and a worktree that is still on disk is
+ * exactly what comes back if the project is opened again.
+ */
 export async function deleteRepoWorkspace(repoId: number, workspaceId: string): Promise<void> {
-  return fetchWrapperVoid(`${API_BASE_URL}/api/repos/${repoId}/workspaces/${workspaceId}`, {
-    method: 'DELETE',
-  })
+  const body = await fetchWrapper<{ deleted: boolean }>(
+    `${API_BASE_URL}/api/bff/repos/${repoId}/workspaces/${workspaceId}`,
+    {
+      method: 'DELETE',
+    },
+  )
+  if (body.deleted !== true) {
+    throw new FetchError('Unexpected workspace deletion response', 200, 'INVALID_SHAPE')
+  }
 }
 
 export async function createRepoWorkspace(repoId: number): Promise<RepoWorkspace> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos/${repoId}/workspaces`, {
-    method: 'POST',
-  })
+  const body = await fetchWrapper<{ workspace: RepoWorkspace }>(
+    `${API_BASE_URL}/api/bff/repos/${repoId}/workspaces`,
+    {
+      method: 'POST',
+    },
+  )
+  return body.workspace
 }
 
 export interface RepoDeleteResult {
@@ -152,11 +173,12 @@ export async function deleteRepo(id: number): Promise<RepoDeleteResult> {
 }
 
 export async function updateRepoGitCredential(id: number, credentialId?: string): Promise<Repo> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos/${id}/git-credential`, {
+  const body = await fetchWrapper<{ repo: Repo }>(`${API_BASE_URL}/api/bff/repos/${id}/git-credential`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ credentialId }),
   })
+  return body.repo
 }
 
 export async function renameRepo(id: number, name: string | null): Promise<Repo> {
@@ -177,16 +199,37 @@ export class GitAuthError extends Error {
   }
 }
 
+/**
+ * Why a git door said no.
+ *
+ * The layer's codes are coarse: it is a layer for every backend, so it
+ * cannot say "the credentials were refused" - every git failure that comes
+ * back through it carries the same code. So the reason travels in the
+ * details, where it is named, and the client reads it from there.
+ *
+ * That is reading data, not reading the envelope: the client acts on what
+ * git said, and the sentence it shows is still the server's own.
+ */
+function gitFailureReason(error: FetchError): string | undefined {
+  const details = error.details
+  if (!details || typeof details !== 'object') return undefined
+  const reason = (details as { reason?: unknown }).reason
+  return typeof reason === 'string' ? reason : undefined
+}
+
 export async function switchBranch(id: number, branch: string): Promise<Repo> {
   try {
-    return await fetchWrapper(`${API_BASE_URL}/api/repos/${id}/branch/switch`, {
+    const body = await fetchWrapper<{ repo: Repo }>(`${API_BASE_URL}/api/bff/repos/${id}/branch/switch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ branch }),
     })
+    return body.repo
   } catch (error) {
-    if (error instanceof FetchError && error.code === 'AUTH_FAILED') {
-      throw new GitAuthError(error.message, error.code)
+    // The credentials were refused: that is the one failure a person has to
+    // go and fix somewhere else, so it is worth an error of its own.
+    if (error instanceof FetchError && error.code === 'unauthorized') {
+      throw new GitAuthError(error.message, 'AUTH_FAILED')
     }
     throw error
   }
@@ -194,17 +237,32 @@ export async function switchBranch(id: number, branch: string): Promise<Repo> {
 
 export async function createBranch(id: number, branch: string): Promise<Repo> {
   try {
-    return await fetchWrapper(`${API_BASE_URL}/api/repos/${id}/branch/create`, {
+    const body = await fetchWrapper<{ repo: Repo }>(`${API_BASE_URL}/api/bff/repos/${id}/branch/create`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ branch }),
     })
+    return body.repo
   } catch (error) {
-    if (error instanceof FetchError && error.code === 'AUTH_FAILED') {
-      throw new GitAuthError(error.message, error.code)
+    if (error instanceof FetchError && gitFailureReason(error) === 'AUTH_FAILED') {
+      throw new GitAuthError(error.message, 'AUTH_FAILED')
     }
     throw error
   }
+}
+
+/**
+ * This project, brought up to date with its remote.
+ *
+ * The git family has a pull of its own, and it answers with the git state.
+ * This one answers with the project, because what is done here is done to a
+ * project and not to a branch.
+ */
+export async function pullRepo(id: number): Promise<Repo> {
+  const body = await fetchWrapper<{ repo: Repo }>(`${API_BASE_URL}/api/bff/repos/${id}/pull`, {
+    method: 'POST',
+  })
+  return body.repo
 }
 
 export interface DownloadOptions {
@@ -217,7 +275,7 @@ export async function downloadRepo(id: number, repoName: string, options?: Downl
   if (options?.includeGit) params.append('includeGit', 'true')
   if (options?.includePaths?.length) params.append('includePaths', options.includePaths.join(','))
 
-  const url = `${API_BASE_URL}/api/repos/${id}/download${params.toString() ? '?' + params.toString() : ''}`
+  const url = `${API_BASE_URL}/api/bff/repos/${id}/download${params.toString() ? '?' + params.toString() : ''}`
   
   const blob = await fetchWrapperBlob(url)
   await saveFile(blob, `${repoName}.zip`)
@@ -232,15 +290,31 @@ export async function updateRepoOrder(order: number[]): Promise<void> {
 }
 
 export async function resetRepoPermissions(id: number): Promise<void> {
-  return fetchWrapperVoid(`${API_BASE_URL}/api/repos/${id}/reset-permissions`, {
-    method: 'POST',
-  })
+  const body = await fetchWrapper<{ permissionsReset: boolean }>(
+    `${API_BASE_URL}/api/bff/repos/${id}/reset-permissions`,
+    {
+      method: 'POST',
+    },
+  )
+  // The permissions are only back if the door said so: a client that threw
+  // the body away would be saying "they are back" about a door that never
+  // said so, and a project that still runs with the wrong permissions is a
+  // project that keeps failing.
+  if (body.permissionsReset !== true) {
+    throw new FetchError('Unexpected permissions response', 200, 'INVALID_SHAPE')
+  }
 }
 
 export async function touchRepoActivity(id: number): Promise<void> {
-  return fetchWrapperVoid(`${API_BASE_URL}/api/repos/${id}/access`, {
+  const body = await fetchWrapper<{ accessed: boolean }>(`${API_BASE_URL}/api/bff/repos/${id}/access`, {
     method: 'POST',
   })
+  // The visit is only recorded if the door said so. The list of projects
+  // says which ones were opened and when, and that is the only thing this
+  // door has to say.
+  if (body.accessed !== true) {
+    throw new FetchError('Unexpected access response', 200, 'INVALID_SHAPE')
+  }
 }
 
 export async function getAssistantModeStatus(id: number): Promise<AssistantModeStatus> {
