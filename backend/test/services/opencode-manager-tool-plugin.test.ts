@@ -635,8 +635,27 @@ describe.skipIf(SHIPPED_OPENCODE_BIN === null)('ocm-manager plugin against the s
     )
   }
 
+  /**
+   * How long the real binary gets before the run is called a hang.
+   *
+   * The output it left behind is part of the failure. A timeout says the
+   * process did not finish; it does not say where it stopped - and a run that
+   * kills the child and reports only "null" leaves the next person with the
+   * same question and one fewer way to ask it. So the tail of what it printed
+   * goes into the message, both streams: OpenCode writes its progress to
+   * stdout and its errors to stderr, and either one is the clue.
+   */
+  const RUN_TIMEOUT_MS = 90000
+  const RUN_OUTPUT_KEPT = 4000
+
+  function tailOf(text: string): string {
+    if (!text) return '(nothing)'
+    if (text.length <= RUN_OUTPUT_KEPT) return text
+    return `…(${text.length - RUN_OUTPUT_KEPT} characters before this)…\n${text.slice(-RUN_OUTPUT_KEPT)}`
+  }
+
   function runOpencode(workDir: string, env: Record<string, string>) {
-    return new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+    return new Promise<{ status: number | null; stdout: string; stderr: string; timedOut: boolean }>((resolve, reject) => {
       const child = spawn(SHIPPED_OPENCODE_BIN as string, ['run', '--auto', '--format', 'json', 'notify the user'], {
         cwd: workDir,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -652,11 +671,11 @@ describe.skipIf(SHIPPED_OPENCODE_BIN === null)('ocm-manager plugin against the s
       })
       const timer = setTimeout(() => {
         child.kill('SIGKILL')
-        resolve({ status: null, stdout, stderr })
-      }, 90000)
+        resolve({ status: null, stdout, stderr, timedOut: true })
+      }, RUN_TIMEOUT_MS)
       child.on('close', (code) => {
         clearTimeout(timer)
-        resolve({ status: code, stdout, stderr })
+        resolve({ status: code, stdout, stderr, timedOut: false })
       })
       child.on('error', (error) => {
         clearTimeout(timer)
@@ -697,7 +716,18 @@ describe.skipIf(SHIPPED_OPENCODE_BIN === null)('ocm-manager plugin against the s
         OCM_INTERNAL_TOKEN: 'test-token',
       })
 
-      expect(result.status).toBe(0)
+      expect(
+        result.status,
+        [
+          result.timedOut
+            ? `opencode did not finish in ${RUN_TIMEOUT_MS}ms and was killed`
+            : `opencode exited with code ${result.status}`,
+          '--- stdout (tail) ---',
+          tailOf(result.stdout),
+          '--- stderr (tail) ---',
+          tailOf(result.stderr),
+        ].join('\n'),
+      ).toBe(0)
 
       const managerTool = offeredTools.flatMap((tools) => tools ?? []).find((t) => t.function?.name === MANAGER_TOOL_NAME)
       expect(managerTool?.function?.parameters).toMatchObject({
