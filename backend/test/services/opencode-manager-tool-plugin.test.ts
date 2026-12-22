@@ -11,6 +11,12 @@ import { ASSISTANT_NOTIFICATION_LIMITS, AssistantNotificationRequestSchema } fro
 import { MANAGER_TOOL_NAME, MANAGER_TOOL_ALLOWED_ROUTES, parseAllowedRoute } from '../../src/services/opencode-manager-tool-plugin'
 import { installManagedPlugins, getOpenCodePluginDir } from '../../src/services/opencode/plugin-registry'
 import { repoRoot } from '../helpers/repo-root'
+import {
+  MOCK_PROVIDER_PACKAGE,
+  PROVIDER_INSTALL_TIMEOUT_MS,
+  installProviderSdk,
+  providerCacheDir,
+} from '../helpers/provider-sdk'
 
 type ZodLike = { safeParse: (value: unknown) => { success: boolean } }
 
@@ -433,6 +439,21 @@ function versionOf(binary: string): string | null {
   }
 }
 
+/**
+ * The provider SDK the mock provider names.
+ *
+ * OpenCode installs it at runtime, into the configuration directory, and it
+ * says nothing while it does. On a cold package cache that install takes
+ * minutes - so the run looked like a hang: the child printed nothing, the
+ * test killed it at ninety seconds, and the failure said nothing about what
+ * those ninety seconds had been spent on.
+ *
+ * The install itself, and where its package cache lives, live in one place -
+ * `test/helpers/provider-sdk.ts` - because the CI job installs it too, before
+ * the suite starts, and two copies of a package name would drift.
+ */
+const PROVIDER_CACHE_DIR = providerCacheDir()
+
 type BinaryResolution = {
   bin: string | null
   pinned: string | null
@@ -706,12 +727,24 @@ describe.skipIf(SHIPPED_OPENCODE_BIN === null)('ocm-manager plugin against the s
     writeOpenCodeConfig(configHome, llm.port)
     await installManagedPlugins(configHome)
 
+    // The provider SDK first, on purpose and out loud. The binary installs it
+    // at runtime and says nothing while it does, so on a cold cache the run
+    // looked like a hang: ninety seconds of silence and a killed child. Doing
+    // it here gives that work its own budget and its own error, and fills the
+    // package cache the binary then reads - so the run below is the run.
+    const provider = installProviderSdk()
+    expect(
+      provider.ok,
+      `the provider SDK ${MOCK_PROVIDER_PACKAGE} could not be installed:\n${provider.detail}`,
+    ).toBe(true)
+
     try {
       const result = await runOpencode(workDir, {
         ...process.env,
         HOME: root,
         XDG_CONFIG_HOME: configHome,
         PWD: workDir,
+        BUN_INSTALL_CACHE_DIR: PROVIDER_CACHE_DIR,
         OCM_INTERNAL_API_URL: `http://127.0.0.1:${api.port}/api/internal`,
         OCM_INTERNAL_TOKEN: 'test-token',
       })
@@ -778,5 +811,10 @@ describe.skipIf(SHIPPED_OPENCODE_BIN === null)('ocm-manager plugin against the s
       api.server.close()
       llm.server.close()
     }
-  }, 120000)
+    // The install gets its own budget, and the run gets its own; the test's
+    // budget has to cover both, plus the room between them. The old number
+    // (two minutes) was the run alone - which is why a cold install ate it
+    // and the test failed on a timeout instead of saying what it was waiting
+    // for.
+  }, PROVIDER_INSTALL_TIMEOUT_MS + RUN_TIMEOUT_MS + 60_000)
 })

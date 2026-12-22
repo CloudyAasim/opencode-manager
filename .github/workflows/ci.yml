@@ -190,6 +190,34 @@ jobs:
           echo "OPENCODE_BIN=$BIN_DIR/opencode" >> "$GITHUB_ENV"
           echo "OCM_REQUIRE_OPENCODE_BIN=1" >> "$GITHUB_ENV"
 
+      # The plugin end-to-end test makes the real binary install the provider
+      # SDK at runtime, out of the npm registry. That install is the slowest
+      # thing in this suite and it says nothing while it happens, so a cold
+      # package cache used to look like a hang: the child printed nothing, the
+      # test killed it at ninety seconds, and the failure said nothing about
+      # what the ninety seconds had been spent on.
+      #
+      # The test does that install itself now, with its own budget and its own
+      # error - and this cache is what makes it cheap: the packages it needs
+      # are already fetched, so the install is a cache hit and the second run
+      # of the day does not pay for the first one's downloads. The key names
+      # the test that asks for them, so a change to that test starts a new
+      # cache rather than inheriting one that was made for something else.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ocm-opencode-test
+          key: opencode-provider-cache-${{ runner.os }}-${{ hashFiles('backend/test/services/opencode-manager-tool-plugin.test.ts') }}
+          restore-keys: |
+            opencode-provider-cache-${{ runner.os }}-
+
+      # The install itself, as a step with its own log and its own budget.
+      # Left inside the suite, it runs beside every other test - and the
+      # slowest test in a suite is not always the one that is slow because of
+      # itself. The test keeps an install of its own as a safety net; by now
+      # it is a cache hit.
+      - name: Install the provider SDK the plugin test needs
+        run: bun run backend/test/helpers/provider-sdk.ts
+
       - name: Run tests
         run: pnpm test
         env:
