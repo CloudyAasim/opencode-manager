@@ -11,6 +11,7 @@ import { createRepoRoutes } from '../../src/routes/repos'
 import { createBffRepoRoutes } from '../../src/routes/bff/repos'
 import { createBffRepoGitRoutes } from '../../src/routes/bff/repo-git'
 import { createBffRepoActionRoutes } from '../../src/routes/bff/repo-actions'
+import { createBffAssistantModeRoutes } from '../../src/routes/bff/assistant-mode'
 import { createProjectAgentSide } from '../../src/services/repo/agent-side'
 import { createScheduleRoutes } from '../../src/routes/schedules'
 import { createInternalRepoRoutes } from '../../src/routes/internal/repos'
@@ -405,6 +406,11 @@ function createHarness(): Harness {
       ),
     )
     app.route('/schedules', createScheduleRoutes(scheduleService, db))
+    // The assistant's own workspace is not a project's: it is the caller's
+    // directory, and it is asked without naming a project at all - so it
+    // cannot be a row of the table above, which is about somebody else's
+    // project. It has its own block below.
+    app.route('/bff/assistant-mode', createBffAssistantModeRoutes(db))
     app.route('/internal/repos', createInternalRepoRoutes(db, new SettingsService(db)))
     app.route('/session-pins', createSessionPinRoutes(db))
     app.route('/prompt-templates', createPromptTemplateRoutes(db))
@@ -606,6 +612,87 @@ describe('授权矩阵：行为上，每个人只看自己的项目', () => {
 
       expect(await repos(ALICE)).toEqual([FIXTURE.alice, FIXTURE.shared])
       expect(await repos(ADMIN), '管理员的插件上下文里有别人的项目').toEqual([FIXTURE.shared, FIXTURE.admin])
+    } finally {
+      harness.cleanup()
+    }
+  })
+})
+
+describe('授权矩阵：助手的工作区是自己的', () => {
+  // 这一族门不进上面那张表。那张表问的是「别人的项目」——问的是别的租户的东西
+  // 会不会漏出去。而这一族的问题里根本没有项目：它问的是「你自己的助手工作区」，
+  // 目录按用户名命名（users/<name>/assistant），所以要问的是另一件事——
+  //
+  //   工作区归谁。
+  //
+  // 管理员也不是例外。管理员管的是服务器（账号、审计、OpenCode 进程、终端），
+  // 不是别人目录里的东西；管理员自己的助手工作区也归管理员自己。
+  it('alice 问，问到的是 alice 的目录', async () => {
+    const harness = createHarness()
+    try {
+      const response = await harness.app(ALICE).request('/bff/assistant-mode')
+      expect(response.status).toBe(200)
+
+      const body = (await response.json()) as { status: { directory: string; relativePath: string } }
+      expect(body.status.relativePath, 'alice 的工作区不在 alice 的名下').toContain('alice')
+      expect(body.status.directory, 'alice 的工作区不在 alice 的目录下').toContain('alice')
+      expect(body.status.directory, 'alice 看到了别人的工作区').not.toContain('bob')
+    } finally {
+      harness.cleanup()
+    }
+  })
+
+  it('bob 问，问到的是 bob 的目录，和 alice 的不是同一个', async () => {
+    const harness = createHarness()
+    try {
+      const ask = async (caller: Caller) => {
+        const response = await harness.app(caller).request('/bff/assistant-mode')
+        expect(response.status).toBe(200)
+        const body = (await response.json()) as { status: { directory: string; relativePath: string } }
+        return body.status
+      }
+
+      const alice = await ask(ALICE)
+      const bob = await ask(BOB)
+
+      expect(bob.relativePath, 'bob 的工作区不在 bob 的名下').toContain('bob')
+      expect(bob.directory, 'bob 的工作区不在 bob 的目录下').toContain('bob')
+      // 两个人两个目录。这是这一族门唯一要守的东西：工作区是谁的。
+      expect(bob.directory, '两个人的助手工作区是同一个目录').not.toBe(alice.directory)
+      expect(bob.relativePath, '两个人的助手工作区是同一个路径').not.toBe(alice.relativePath)
+    } finally {
+      harness.cleanup()
+    }
+  })
+
+  it('管理员问，问到的是管理员自己的目录，不是别人的', async () => {
+    const harness = createHarness()
+    try {
+      const response = await harness.app(ADMIN).request('/bff/assistant-mode')
+      expect(response.status).toBe(200)
+
+      const body = (await response.json()) as { status: { directory: string; relativePath: string } }
+      expect(body.status.relativePath, '管理员的工作区不在管理员自己的名下').toContain('root')
+      expect(body.status.directory, '管理员看到了 alice 的工作区').not.toContain('alice')
+      expect(body.status.directory, '管理员看到了 bob 的工作区').not.toContain('bob')
+    } finally {
+      harness.cleanup()
+    }
+  })
+
+  it('没有用户名的账号拿不到工作区', async () => {
+    // 目录是按用户名命名的，所以没有用户名的账号没有自己的目录。剩下那个是
+    // 服务器的——没有用户名的账号共用它，而 reset 那扇门会把它删掉。
+    // 所以这里答「没有」，而不是替 somebody 回答一个别人的工作区。
+    const harness = createHarness()
+    try {
+      const nameless: Caller = { id: 'u-nameless', role: 'user', username: null }
+      const response = await harness.app(nameless).request('/bff/assistant-mode')
+
+      expect(response.status).toBe(403)
+      const body = (await response.json()) as { error: { code: string; message: string } }
+      expect(body.error.code).toBe('forbidden')
+      expect(body.error.message).toBe('This account has no name, so it has no assistant workspace of its own')
     } finally {
       harness.cleanup()
     }

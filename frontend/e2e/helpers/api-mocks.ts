@@ -192,6 +192,41 @@ export async function installApiMocks(page: Page, overrides: Partial<MockState> 
     }),
   )
 
+  // The assistant's own workspace is behind the layer as well, and it is asked
+  // for by its own name - no project number in the question any more, because
+  // the workspace belongs to the person asking.
+  await page.route('**/api/bff/assistant-mode/contents', (route) =>
+    json(route, {
+      contents: {
+        directory: '/workspace/users/admin/assistant',
+        entries: [],
+        totalSizeBytes: 0,
+        truncated: false,
+      },
+    }),
+  )
+  await page.route('**/api/bff/assistant-mode', (route) =>
+    json(route, {
+      status: {
+        repoId: 0,
+        directory: '/workspace/users/admin/assistant',
+        relativePath: 'users/admin/assistant',
+        files: {
+          agentsMd: {
+            path: '/workspace/users/admin/assistant/AGENTS.md',
+            exists: true,
+            created: false,
+          },
+          opencodeJson: {
+            path: '/workspace/users/admin/assistant/opencode.json',
+            exists: true,
+            created: false,
+          },
+        },
+      },
+    }),
+  )
+
   // The manager's own doors for the work surface are closed. The client used
   // to ask them directly, and a mock that quietly answered the old call
   // would hide a client that went back to asking the manager.
@@ -201,6 +236,14 @@ export async function installApiMocks(page: Page, overrides: Partial<MockState> 
       throw new Error('The client asked the manager for the work surface; it must ask the layer instead')
     },
   )
+
+  // The assistant's workspace used to live under a project's number, and the
+  // number was decoration. Those doors are closed as well, and a mock that
+  // answered them would hide a client that went back to asking about a project
+  // to get at somebody's workspace.
+  await page.route(/.*\/api\/repos\/\d+\/assistant-mode(\/.*)?(\?.*)?$/, () => {
+    throw new Error('The client asked the manager for the assistant workspace; it must ask the layer instead')
+  })
 
   // The git family is behind the layer as well, and every door answers under
   // the name of what it is - so one wildcard cannot answer them all with one

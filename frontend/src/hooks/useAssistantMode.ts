@@ -12,13 +12,13 @@ export function useAssistantMode(repoId?: number) {
 
   const statusQuery = useQuery<AssistantModeStatus>({
     queryKey: ['assistant-mode'],
-    queryFn: () => getAssistantModeStatus(ASSISTANT_REPO_ID),
+    queryFn: () => getAssistantModeStatus(),
     enabled: repoId === ASSISTANT_REPO_ID,
   })
 
   const initializeMutation = useMutation({
     mutationFn: (options?: AssistantModeInitRequest) =>
-      initializeAssistantMode(ASSISTANT_REPO_ID, options),
+      initializeAssistantMode(options),
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ['assistant-mode'],

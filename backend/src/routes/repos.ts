@@ -1,18 +1,11 @@
 import { Hono } from 'hono'
 import type { MiddlewareHandler } from 'hono'
-import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { Database } from 'bun:sqlite'
-import type { Repo } from '@opencode-manager/shared/types'
-import { AssistantModeInitRequestSchema } from '@opencode-manager/shared/schemas'
 import { canAccessRepo, principalFrom, type Principal } from '../auth/ownership'
 import type { Session } from '../auth'
-import * as repoService from '../services/repo'
-import { logger } from '../utils/logger'
 import { projectNotFoundResponse } from '../utils/errors'
-import { getErrorMessage, getStatusCode } from '../utils/error-utils'
 import { createScheduleRoutes } from './schedules'
 import type { ScheduleService } from '../services/schedules'
-import { ensureAssistantMode, getAssistantModeStatus, listAssistantWorkspaceContents, resetAssistantWorkspace } from '../services/assistant-mode'
 
 /**
  * The doors that left for the layer, by the tail of their path.
@@ -43,6 +36,16 @@ export const MOVED_DOOR_TAILS: ReadonlyArray<string> = [
   '/workspaces',
   '/branch/switch',
   '/branch/create',
+  /**
+   * The assistant's workspace, which used to be asked for under a project's
+   * number. The number was decoration - the browser always asked with the
+   * assistant's own, and the door that reads the directory never looked at it
+   * - so the family moved out from under the projects entirely, and these
+   * tails are here so that the guard does not answer for the paths that left.
+   */
+  '/assistant-mode',
+  '/assistant-mode/contents',
+  '/assistant-mode/reset',
 ]
 
 /**
@@ -113,90 +116,6 @@ export function createRepoRoutes(
   app.use('/:id/*', repoAccessGuard)
 
   app.route('/:id/schedules', createScheduleRoutes(scheduleService, database))
-
-  app.get('/:id/assistant-mode', async (c) => {
-    try {
-      const id = parseInt(c.req.param('id'))
-
-      const repo: Repo | null = repoService.resolveRepo(database, id, currentPrincipal(c))
-
-      if (!repo) {
-        return projectNotFoundResponse(c, id)
-      }
-
-      const username = currentPrincipal(c)?.username
-      const status = username
-        ? await getAssistantModeStatus(repo, username)
-        : await getAssistantModeStatus(repo)
-      return c.json(status)
-    } catch (error: unknown) {
-      logger.error('Failed to get assistant mode status:', error)
-      return c.json({ error: getErrorMessage(error) }, 500)
-    }
-  })
-
-  app.get('/:id/assistant-mode/contents', async (c) => {
-    try {
-      const id = parseInt(c.req.param('id'))
-
-      const repo: Repo | null = repoService.resolveRepo(database, id, currentPrincipal(c))
-
-      if (!repo) {
-        return projectNotFoundResponse(c, id)
-      }
-
-      const username = currentPrincipal(c)?.username
-      const contents = await listAssistantWorkspaceContents(username)
-      return c.json(contents)
-    } catch (error: unknown) {
-      logger.error('Failed to list assistant workspace contents:', error)
-      return c.json({ error: getErrorMessage(error) }, 500)
-    }
-  })
-
-  app.post('/:id/assistant-mode/reset', async (c) => {
-    try {
-      const id = parseInt(c.req.param('id'))
-
-      const repo: Repo | null = repoService.resolveRepo(database, id, currentPrincipal(c))
-
-      if (!repo) {
-        return projectNotFoundResponse(c, id)
-      }
-
-      const username = currentPrincipal(c)?.username
-      const status = await resetAssistantWorkspace(repo, username)
-      logger.info(`Reset the assistant workspace for ${username ? `user ${username}` : 'the server'}`)
-      return c.json(status)
-    } catch (error: unknown) {
-      logger.error('Failed to reset the assistant workspace:', error)
-      return c.json({ error: getErrorMessage(error) }, getStatusCode(error) as ContentfulStatusCode)
-    }
-  })
-
-  app.post('/:id/assistant-mode', async (c) => {
-    try {
-      const id = parseInt(c.req.param('id'))
-
-      const repo: Repo | null = repoService.resolveRepo(database, id, currentPrincipal(c))
-
-      if (!repo) {
-        return projectNotFoundResponse(c, id)
-      }
-
-      const body = await c.req.json().catch(() => ({}))
-      const options = AssistantModeInitRequestSchema.parse(body)
-
-      const username = currentPrincipal(c)?.username
-      const status = username
-        ? await ensureAssistantMode(repo, options, username)
-        : await ensureAssistantMode(repo, options)
-      return c.json(status)
-    } catch (error: unknown) {
-      logger.error('Failed to initialize assistant mode:', error)
-      return c.json({ error: getErrorMessage(error) }, 500)
-    }
-  })
 
   return app
 }

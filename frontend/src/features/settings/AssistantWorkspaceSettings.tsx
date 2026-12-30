@@ -18,7 +18,6 @@ import { deleteFileOrFolder, saveFileContent, useFile } from '@/api/files'
 import { showErrorToast } from '@/lib/error-toast'
 import { toDisplayPath } from '@/lib/display-path'
 import { useI18n } from '@/lib/i18n'
-import { ASSISTANT_REPO_ID } from '@opencode-manager/shared/utils'
 import type { AssistantWorkspaceEntry } from '@opencode-manager/shared/types'
 
 /**
@@ -60,7 +59,7 @@ export function AssistantWorkspaceSettings() {
 
   const contentsQuery = useQuery({
     queryKey: QUERY_KEY,
-    queryFn: () => getAssistantWorkspaceContents(ASSISTANT_REPO_ID),
+    queryFn: () => getAssistantWorkspaceContents(),
   })
 
   const fileQuery = useFile(editing && !editing.isDirectory ? editing.path : undefined)
@@ -97,7 +96,7 @@ export function AssistantWorkspaceSettings() {
   })
 
   const resetMutation = useMutation({
-    mutationFn: () => resetAssistantWorkspace(ASSISTANT_REPO_ID),
+    mutationFn: () => resetAssistantWorkspace(),
     onSuccess: () => {
       setResetOpen(false)
       void queryClient.invalidateQueries({ queryKey: QUERY_KEY })

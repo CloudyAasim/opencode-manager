@@ -19,6 +19,7 @@ import { createBffConfigurationRoutes } from './config'
 import { createBffRepoRoutes } from './repos'
 import { createBffRepoGitRoutes } from './repo-git'
 import { createBffRepoActionRoutes } from './repo-actions'
+import { createBffAssistantModeRoutes } from './assistant-mode'
 import type { ProjectAgentSide } from '../../services/repo/agent-side'
 import type { GitAuthService } from '../../services/git-auth'
 import type { ScheduleService } from '../../services/schedules'
@@ -83,6 +84,10 @@ export function createBffRoutes(registry: ProviderRegistry, database: Database, 
   app.route('/mcp', createBffMcpRoutes(registry, database))
   app.route('/provider-auth', createBffProviderAuthRoutes(registry, options.afterAuthorization))
   app.route('/config', createBffConfigurationRoutes(registry, database))
+  // The assistant's own workspace is not a project's: it is the caller's
+  // directory, and it is mounted under its own name so that the question and
+  // the answer are the same thing.
+  app.route('/assistant-mode', createBffAssistantModeRoutes(database))
 
   return app
 }

@@ -93,21 +93,13 @@ vi.mock('../../src/services/settings', () => ({
   })),
 }))
 
-vi.mock('../../src/services/opencode-single-server', () => ({
-  opencodeServerManager: {
-    clearStartupError: vi.fn(),
-    restart: vi.fn().mockResolvedValue(undefined),
-  },
-}))
-
 import * as db from '../../src/db/queries'
 import * as repoService from '../../src/services/repo'
 import { createRepoRoutes } from '../../src/routes/repos'
-import { opencodeServerManager } from '../../src/services/opencode-single-server'
 import type { ScheduleService } from '../../src/services/schedules'
-import type { AssistantModeStatus, Repo } from '@opencode-manager/shared/types'
+import type { Repo } from '@opencode-manager/shared/types'
 import { ASSISTANT_REPO_ID } from '@opencode-manager/shared/utils'
-import { getAssistantModeStatus, ensureAssistantMode, buildAssistantRepo } from '../../src/services/assistant-mode'
+import { buildAssistantRepo } from '../../src/services/assistant-mode'
 
 const mockPrepareRepoDelete = vi.fn()
 const mockScheduleService = {
@@ -135,8 +127,10 @@ function createMockRepo(overrides: Partial<Repo> = {}): Repo {
  *
  * The doors that used to refuse one they cannot - the listing and the
  * discovery - moved behind the layer with their tests, so the tests that
- * arrive as a real session now are about the doors that stayed: the assistant
- * mode and the schedules.
+ * arrive as a real session now are about the doors that stayed: the
+ * schedules. The assistant mode went with them, and it went further: it is
+ * not a project's surface at all any more, it is the caller's own
+ * workspace, so its tests live in `bff-assistant-mode.test.ts`.
  */
 function asSession(app: Hono, user = { id: 'u-1', role: 'user', username: 'alice' }) {
   return new Hono<{ Variables: { user: { id: string; role: string; username: string } } }>()
@@ -155,8 +149,11 @@ function asSession(app: Hono, user = { id: 'u-1', role: 'user', username: 'alice
  * and its tests moved with it into `bff-repos.test.ts`. The work surface
  * moved with it too - the access marker, the credential, the worktrees, the
  * pull, the branches, the download, the permissions - and its tests moved
- * into `bff-repo-actions.test.ts`. What stayed here is the rest of a
- * project's surface: the assistant mode and the schedules.
+ * into `bff-repo-actions.test.ts`. The assistant mode moved as well, and its
+ * tests moved into `bff-assistant-mode.test.ts`: it is not a project's
+ * surface any more, it is the caller's own workspace, so it is not asked
+ * about under a project's number and it does not live under one either.
+ * What stayed here is the rest of a project's surface: the schedules.
  *
  * So this file is the manager's half of the family, and the other half is
  * the layer's - and the doors in between are gone: "the manager does not
@@ -192,217 +189,6 @@ describe('Repo Routes', () => {
     })
   })
 
-  describe('GET /:id/assistant-mode', () => {
-    it('should return 404 when repo not found', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-
-      const app = createRepoRoutes(mockDb, mockScheduleService)
-      const res = await app.request('/1/assistant-mode', { method: 'GET' })
-
-      expect(res.status).toBe(404)
-      const body = await res.json() as { error: string }
-      expect(body.error).toMatch(/^No project is known under id \d+$/)
-    })
-
-    it('should call getAssistantModeStatus and return status', async () => {
-      const mockRepo = {
-        id: 1,
-        repoUrl: 'https://github.com/test/repo',
-        localPath: 'repos/test-repo',
-        fullPath: '/tmp/test-repo',
-        sourcePath: '/tmp/test-repo/.git',
-        branch: 'main',
-        defaultBranch: 'main',
-        cloneStatus: 'ready' as const,
-        clonedAt: Date.now(),
-        lastAccessedAt: Date.now(),
-      }
-      vi.mocked(db.getRepoById).mockReturnValue(mockRepo)
-
-      const mockStatus: AssistantModeStatus = {
-        repoId: 1,
-        directory: '/tmp/workspace/repos/assistant',
-        relativePath: 'repos/assistant',
-        files: {
-          agentsMd: { path: '/tmp/workspace/repos/assistant/AGENTS.md', exists: false, created: false },
-          opencodeJson: { path: '/tmp/workspace/repos/assistant/opencode.json', exists: false, created: false },
-        },
-      }
-
-      vi.mocked(getAssistantModeStatus).mockResolvedValue(mockStatus)
-
-      const app = createRepoRoutes(mockDb, mockScheduleService)
-      const res = await app.request('/1/assistant-mode', { method: 'GET' })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as typeof mockStatus
-      expect(body.repoId).toBe(1)
-      expect(body.relativePath).toBe('repos/assistant')
-
-      expect(ensureAssistantMode).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('POST /:id/assistant-mode', () => {
-    it('should return 404 when repo not found', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-
-      const app = createRepoRoutes(mockDb, mockScheduleService)
-      const res = await app.request('/1/assistant-mode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-
-      expect(res.status).toBe(404)
-      const body = await res.json() as { error: string }
-      expect(body.error).toMatch(/^No project is known under id \d+$/)
-    })
-
-    it('should validate body and call ensureAssistantMode', async () => {
-      const mockRepo = {
-        id: 1,
-        repoUrl: 'https://github.com/test/repo',
-        localPath: 'repos/test-repo',
-        fullPath: '/tmp/test-repo',
-        sourcePath: '/tmp/test-repo/.git',
-        branch: 'main',
-        defaultBranch: 'main',
-        cloneStatus: 'ready' as const,
-        clonedAt: Date.now(),
-        lastAccessedAt: Date.now(),
-      }
-      vi.mocked(db.getRepoById).mockReturnValue(mockRepo)
-
-      const mockStatus: AssistantModeStatus = {
-        repoId: 1,
-        directory: '/tmp/workspace/repos/assistant',
-        relativePath: 'repos/assistant',
-        files: {
-          agentsMd: { path: '/tmp/workspace/repos/assistant/AGENTS.md', exists: true, created: true },
-          opencodeJson: { path: '/tmp/workspace/repos/assistant/opencode.json', exists: true, created: true },
-        },
-      }
-
-      vi.mocked(ensureAssistantMode).mockResolvedValue(mockStatus)
-
-      const app = createRepoRoutes(mockDb, mockScheduleService)
-      const res = await app.request('/1/assistant-mode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ overwriteAgentsMd: true }),
-      })
-
-      expect(res.status).toBe(200)
-
-      const body = await res.json() as typeof mockStatus
-      expect(body).toEqual(mockStatus)
-
-      expect(ensureAssistantMode).toHaveBeenCalledTimes(1)
-      expect(ensureAssistantMode).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 1, localPath: 'repos/test-repo' }),
-        expect.objectContaining({ overwriteAgentsMd: true }),
-      )
-
-      expect(opencodeServerManager.clearStartupError).not.toHaveBeenCalled()
-      expect(opencodeServerManager.restart).not.toHaveBeenCalled()
-    })
-
-    it('should handle errors from ensureAssistantMode', async () => {
-      const mockRepo = {
-        id: 1,
-        repoUrl: 'https://github.com/test/repo',
-        localPath: 'repos/test-repo',
-        fullPath: '/tmp/test-repo',
-        sourcePath: '/tmp/test-repo/.git',
-        branch: 'main',
-        defaultBranch: 'main',
-        cloneStatus: 'ready' as const,
-        clonedAt: Date.now(),
-        lastAccessedAt: Date.now(),
-      }
-      vi.mocked(db.getRepoById).mockReturnValue(mockRepo)
-
-      vi.mocked(ensureAssistantMode).mockRejectedValue(new Error('Test error'))
-
-      const app = createRepoRoutes(mockDb, mockScheduleService)
-      const res = await app.request('/1/assistant-mode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-
-      expect(res.status).toBe(500)
-    })
-  })
-
-  describe('assistant repo id 0', () => {
-    const assistantRepo = createMockRepo({ id: 0, localPath: 'assistant', fullPath: '/tmp/repos/assistant' })
-
-    it('should return assistant mode status for the assistant repo on GET', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-      vi.mocked(buildAssistantRepo).mockReturnValue(assistantRepo)
-      const status: AssistantModeStatus = {
-        repoId: 0,
-        directory: '/tmp/repos/assistant',
-        relativePath: 'repos/assistant',
-        files: {
-          agentsMd: { path: '/tmp/repos/assistant/AGENTS.md', exists: true, created: false },
-          opencodeJson: { path: '/tmp/repos/assistant/opencode.json', exists: true, created: false },
-        },
-      }
-      vi.mocked(getAssistantModeStatus).mockResolvedValue(status)
-
-      const app = createRepoRoutes(mockDb, mockScheduleService)
-      const res = await app.request('/0/assistant-mode', { method: 'GET' })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as AssistantModeStatus
-      expect(body.repoId).toBe(0)
-      expect(getAssistantModeStatus).toHaveBeenCalledWith(assistantRepo)
-    })
-
-    it('should initialize assistant mode for the assistant repo on POST', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-      vi.mocked(buildAssistantRepo).mockReturnValue(assistantRepo)
-      const status: AssistantModeStatus = {
-        repoId: 0,
-        directory: '/tmp/repos/assistant',
-        relativePath: 'repos/assistant',
-        files: {
-          agentsMd: { path: '/tmp/repos/assistant/AGENTS.md', exists: true, created: true },
-          opencodeJson: { path: '/tmp/repos/assistant/opencode.json', exists: true, created: true },
-        },
-      }
-      vi.mocked(ensureAssistantMode).mockResolvedValue(status)
-
-      const app = createRepoRoutes(mockDb, mockScheduleService)
-      const res = await app.request('/0/assistant-mode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ overwriteAgentsMd: true }),
-      })
-
-      expect(res.status).toBe(200)
-      const body = await res.json() as AssistantModeStatus
-      expect(body.repoId).toBe(0)
-      expect(ensureAssistantMode).toHaveBeenCalledWith(assistantRepo, { overwriteAgentsMd: true })
-    })
-
-    it('should return 500 when the assistant mode status throws', async () => {
-      vi.mocked(db.getRepoById).mockReturnValue(null)
-      vi.mocked(buildAssistantRepo).mockReturnValue(assistantRepo)
-      vi.mocked(getAssistantModeStatus).mockRejectedValue(new Error('assistant failed'))
-
-      const app = createRepoRoutes(mockDb, mockScheduleService)
-      const res = await app.request('/0/assistant-mode', { method: 'GET' })
-
-      expect(res.status).toBe(500)
-      const body = await res.json() as { error: string }
-      expect(body.error).toBe('assistant failed')
-    })
-  })
-
   describe('access guard 不泄露仓库是否存在', () => {
     it('a repo that exists but is not yours answers exactly like one that does not', async () => {
       // Same status for both, so sweeping ids reveals nothing about which
@@ -410,8 +196,9 @@ describe('Repo Routes', () => {
       // row existed and 404 when it did not.
       //
       // It is asked on a door the manager still serves: the project's own
-      // doors and the work surface moved to the layer, and the guard lets
-      // those past - so asking it about them would have tested nothing.
+      // doors, the work surface and the assistant mode all moved to the layer,
+      // and the guard lets those past - so asking it about them would have
+      // tested nothing. The schedules are what stayed.
       const stranger = { id: 'stranger-1', role: 'user', username: 'stranger' }
       const mockOwnerRow = (row: { user_id: string } | undefined) => {
         vi.mocked(mockDb.prepare).mockReturnValue({ get: () => row, all: () => [], run: () => undefined } as never)
@@ -428,9 +215,9 @@ describe('Repo Routes', () => {
         })
         .route('/', app)
 
-      const denied = await withSession.request('/42/assistant-mode')
+      const denied = await withSession.request('/42/schedules')
       mockOwnerRow(undefined)
-      const absent = await withSession.request('/99/assistant-mode')
+      const absent = await withSession.request('/99/schedules')
 
       expect(denied.status, '存在的仓库与不存在的仓库必须给出同一个状态码').toBe(absent.status)
       expect(denied.status).toBe(404)
@@ -501,6 +288,15 @@ describe('Repo Routes', () => {
       ['POST', '/1/branch/create'],
       ['GET', '/1/download'],
       ['POST', '/1/reset-permissions'],
+      // The assistant mode went with them, and it went further than the rest:
+      // it is not a project at all, it is the caller's own workspace, so it
+      // is not asked about under a project's number any more. The guard must
+      // not answer for these paths either - "no project under that number" is
+      // a fact about a project, and these paths are not about one.
+      ['GET', '/1/assistant-mode'],
+      ['GET', '/1/assistant-mode/contents'],
+      ['POST', '/1/assistant-mode'],
+      ['POST', '/1/assistant-mode/reset'],
     ]
 
     for (const [method, path] of MOVED) {

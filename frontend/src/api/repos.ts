@@ -25,8 +25,11 @@ import type { DiscoverReposResponse, AssistantModeStatus, AssistantModeInitReque
  * at its git state - moved the same way: nine doors that answered in the
  * manager's own shape now answer here, under the name of what they are.
  *
- * The assistant's own directory is still the manager's: it is a directory on
- * this server's disk, and the disk is the manager's business.
+ * The assistant's own workspace moved too, and it moved further: it used to be
+ * asked for under a project's number, which was decoration - the browser always
+ * asked with the assistant's own, and the door that reads the directory never
+ * looked at the number at all. It is now asked for by its own name, so the
+ * question and the answer are the same thing.
  */
 export interface CreateRepoOptions {
   repoUrl?: string
@@ -228,7 +231,11 @@ export async function switchBranch(id: number, branch: string): Promise<Repo> {
   } catch (error) {
     // The credentials were refused: that is the one failure a person has to
     // go and fix somewhere else, so it is worth an error of its own.
-    if (error instanceof FetchError && error.code === 'unauthorized') {
+    //
+    // The reason is read out of the details, because the layer's codes are
+    // coarse: a refused credential comes back as a git failure with a coarse
+    // code, and only the details say which git failure it was.
+    if (error instanceof FetchError && gitFailureReason(error) === 'AUTH_FAILED') {
       throw new GitAuthError(error.message, 'AUTH_FAILED')
     }
     throw error
@@ -317,26 +324,48 @@ export async function touchRepoActivity(id: number): Promise<void> {
   }
 }
 
-export async function getAssistantModeStatus(id: number): Promise<AssistantModeStatus> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos/${id}/assistant-mode`, {
-    method: 'GET',
-  })
+/**
+ * The assistant's own workspace.
+ *
+ * It used to be asked for under a project's number, and the number was
+ * decoration: the browser always asked with the assistant's own, and the door
+ * that reads the directory never looked at the number at all - it answered
+ * about the assistant whichever project it was asked with. So the client is
+ * asked about the workspace itself now, and it does not have to know that the
+ * assistant happens to be a project with a number.
+ */
+export async function getAssistantModeStatus(): Promise<AssistantModeStatus> {
+  const body = await fetchWrapper<{ status: AssistantModeStatus }>(
+    `${API_BASE_URL}/api/bff/assistant-mode`,
+    {
+      method: 'GET',
+    },
+  )
+  return body.status
 }
 
 export async function initializeAssistantMode(
-  id: number,  options?: AssistantModeInitRequest
+  options?: AssistantModeInitRequest
 ): Promise<AssistantModeStatus> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos/${id}/assistant-mode`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(options ?? {}),
-  })
+  const body = await fetchWrapper<{ status: AssistantModeStatus }>(
+    `${API_BASE_URL}/api/bff/assistant-mode`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(options ?? {}),
+    },
+  )
+  return body.status
 }
 
-export async function getAssistantWorkspaceContents(id: number): Promise<AssistantWorkspaceContents> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos/${id}/assistant-mode/contents`, {
-    method: 'GET',
-  })
+export async function getAssistantWorkspaceContents(): Promise<AssistantWorkspaceContents> {
+  const body = await fetchWrapper<{ contents: AssistantWorkspaceContents }>(
+    `${API_BASE_URL}/api/bff/assistant-mode/contents`,
+    {
+      method: 'GET',
+    },
+  )
+  return body.contents
 }
 
 /**
@@ -344,10 +373,14 @@ export async function getAssistantWorkspaceContents(id: number): Promise<Assista
  * in it is gone, which is the point: it is the way back from having edited the
  * file that keeps the assistant working.
  */
-export async function resetAssistantWorkspace(id: number): Promise<AssistantModeStatus> {
-  return fetchWrapper(`${API_BASE_URL}/api/repos/${id}/assistant-mode/reset`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
-  })
+export async function resetAssistantWorkspace(): Promise<AssistantModeStatus> {
+  const body = await fetchWrapper<{ status: AssistantModeStatus }>(
+    `${API_BASE_URL}/api/bff/assistant-mode/reset`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    },
+  )
+  return body.status
 }

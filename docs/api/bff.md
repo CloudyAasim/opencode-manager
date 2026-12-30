@@ -117,6 +117,10 @@ seventy-five, and it still gets seventy-five.
 | `POST` | `/api/bff/repos/:id/branch/create` | Another branch, made | `BffRepoResponse` |
 | `GET` | `/api/bff/repos/:id/download` | The project, as a file | bytes (a zip) |
 | `POST` | `/api/bff/repos/:id/reset-permissions` | The permissions this project runs with, put back | `BffRepoPermissionsResetResponse` |
+| `GET` | `/api/bff/assistant-mode` | The assistant's own workspace: its files, its skills, its agent | `BffAssistantModeStatusResponse` |
+| `GET` | `/api/bff/assistant-mode/contents` | What is in the assistant's directory | `BffAssistantWorkspaceContentsResponse` |
+| `POST` | `/api/bff/assistant-mode` | The assistant's workspace, written again | `BffAssistantModeStatusResponse` |
+| `POST` | `/api/bff/assistant-mode/reset` | The assistant's directory, taken away and written again | `BffAssistantModeStatusResponse` |
 | `GET` | `/api/bff/mcp` | The tool servers the agent knows | `BffMcpServerListResponse` |
 | `POST` | `/api/bff/mcp` | Adding a tool server | `AcceptedResponse` |
 | `POST` | `/api/bff/mcp/:name/connect` | Starting a tool server | `AcceptedResponse` |
@@ -721,6 +725,48 @@ tell them apart, and the sentence a person reads is git's own.
 ```json
 { "error": { "code": "upstream_error", "message": "Push rejected. Pull the latest changes first, then try again.", "details": { "reason": "PUSH_REJECTED", "detail": "To github.com:owner/name.git\n ! [rejected] main -> main (fetch first)" } } }
 ```
+
+### The assistant's own workspace
+
+The directory the assistant works in: the files it reads, the skills it has,
+the agent it was written for, and everything the person put in there.
+
+Four doors, and all four of them are about one directory. They were the
+manager's own doors, and they were asked for **under a project's number** -
+which was decoration. The browser always asked with the assistant's own
+number, and the one door that reads the directory never looked at the number
+at all: it answered about the assistant whichever project it was asked with.
+So the question and the answer were two different things, and a door that
+answers something other than what it was asked cannot be reasoned about.
+
+Here the question is the thing itself: the assistant's workspace, of the
+person asking. No project is named, so no project's access is at stake - the
+workspace was the caller's own all along, and the answers say so.
+
+| Endpoint | Body | Answer |
+| --- | --- | --- |
+| `GET /api/bff/assistant-mode` | - | `BffAssistantModeStatusResponse` |
+| `GET /api/bff/assistant-mode/contents` | - | `BffAssistantWorkspaceContentsResponse` |
+| `POST /api/bff/assistant-mode` | `{ "overwriteAgentsMd"?: boolean, "overwriteOpenCodeConfig"?: boolean }` | `BffAssistantModeStatusResponse` |
+| `POST /api/bff/assistant-mode/reset` | - | `BffAssistantModeStatusResponse` |
+
+The answers come back under the name of what they are - `status`, `contents` -
+and the things inside them are the manager's shape, because they are facts
+about a directory on disk and not about this layer.
+
+Two refusals, said apart:
+
+- **A body that is not a JSON object** is a bad request (`The body must be a
+  JSON object`), and a body whose fields are the wrong shape is a different
+  bad request (`The body must say what to overwrite`), with the details naming
+  the field. Before, both of them were a 500 - a request that was wrong was
+  reported as a server that broke.
+- **An account without a name** has no workspace of its own: the directory is
+  named after the account, and the only one left without an account to name it
+  after is the server's own - which every such account shares, and which the
+  reset door deletes. So the door refuses (`This account has no name, so it has
+  no assistant workspace of its own`) instead of answering about somebody
+  else's workspace.
 
 ### The tool servers
 

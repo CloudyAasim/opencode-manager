@@ -1,7 +1,12 @@
 import { z } from 'zod'
 import { ChunkedFileInfoSchema, FileInfoSchema } from '../schemas/files'
 import { BrowseDirectoryResponseSchema } from '../schemas/filesystem'
-import { DiscoverReposResponseSchema, RepoSchema } from '../schemas/repo'
+import {
+  AssistantModeStatusSchema,
+  AssistantWorkspaceContentsSchema,
+  DiscoverReposResponseSchema,
+  RepoSchema,
+} from '../schemas/repo'
 import { SkillScopeSchema } from '../schemas/skills'
 import { GitErrorCodeSchema } from '../types/errors'
 import {
@@ -1069,5 +1074,39 @@ export const BffRepoGitCredentialRequestSchema = z.object({
   credentialId: z.string().nullable().optional(),
 })
 export type BffRepoGitCredentialRequest = z.infer<typeof BffRepoGitCredentialRequestSchema>
+
+/**
+ * The assistant's own workspace.
+ *
+ * It belongs to the person asking, not to a project: it is their directory,
+ * and it is named after them. The doors used to ask for it under a project's
+ * number - a number that was always the assistant's, and that the one door
+ * which reads the directory never looked at. So a door that took a project
+ * could be asked about any project at all and still answer about the
+ * assistant, which is a door that answers something other than what it was
+ * asked.
+ *
+ * The status itself is the manager's shape - the files it holds, the skills it
+ * has, the agent it wrote - because those are facts about the workspace and
+ * not about this layer. What this layer adds is the name it comes back
+ * under.
+ */
+export const BffAssistantModeStatusResponseSchema = z.object({
+  status: AssistantModeStatusSchema,
+})
+export type BffAssistantModeStatusResponse = z.infer<typeof BffAssistantModeStatusResponseSchema>
+
+/**
+ * What is in the assistant's directory.
+ *
+ * The entries are the manager's, for the same reason the status is: they are
+ * facts about a directory on disk.
+ */
+export const BffAssistantWorkspaceContentsResponseSchema = z.object({
+  contents: AssistantWorkspaceContentsSchema,
+})
+export type BffAssistantWorkspaceContentsResponse = z.infer<
+  typeof BffAssistantWorkspaceContentsResponseSchema
+>
 
 

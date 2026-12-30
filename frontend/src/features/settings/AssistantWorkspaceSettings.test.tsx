@@ -11,8 +11,10 @@ const useFile = vi.fn()
 const resetAssistantWorkspace = vi.fn()
 
 vi.mock('@/api/repos', () => ({
-  getAssistantWorkspaceContents: (id: number) => getAssistantWorkspaceContents(id),
-  resetAssistantWorkspace: (id: number) => resetAssistantWorkspace(id),
+  // The assistant's workspace is the caller's own, so these doors take no
+  // project number any more - there is no project to name.
+  getAssistantWorkspaceContents: () => getAssistantWorkspaceContents(),
+  resetAssistantWorkspace: () => resetAssistantWorkspace(),
 }))
 
 vi.mock('@/api/files', () => ({
@@ -200,7 +202,7 @@ describe('AssistantWorkspaceSettings', () => {
     await user.click(await screen.findByRole('button', { name: 'Reset everything' }))
 
     await waitFor(() => {
-      expect(resetAssistantWorkspace).toHaveBeenCalledWith(0)
+      expect(resetAssistantWorkspace).toHaveBeenCalled()
     })
   })
 

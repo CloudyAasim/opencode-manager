@@ -76,12 +76,31 @@ function declaredDoors(source: string): string[] {
   return doors
 }
 
+/**
+ * The doors the manager still serves.
+ *
+ * The literals it declares, and the families it mounts as a sub-router - a
+ * mounted family is a door too, and the guard has to be holding it.
+ *
+ * The manager does not declare a door of its own any more: the work surface
+ * moved out from under it, and so did the assistant's workspace. What is left
+ * is the schedules, which are mounted rather than declared, so a gate that
+ * only counted the literals would be looking at an empty room.
+ */
+function servedDoors(source: string): string[] {
+  const doors = declaredDoors(source)
+  for (const match of source.matchAll(/app\.route\(\s*'\/(:id[^']*)'/g)) {
+    if (match[1]) doors.push(`/${match[1]}`)
+  }
+  return doors
+}
+
 describe('「项目的活儿面」这一族', () => {
   it('门禁自己看得见东西', () => {
     expect(fs.existsSync(LAYER), '这一层的那扇门不见了，这条门禁正在空跑').toBe(true)
     expect(fs.existsSync(MANAGER), 'manager 那一半不见了，这条门禁正在空跑').toBe(true)
     expect(fs.existsSync(SHAPE), '答案的形状不见了，这条门禁正在空跑').toBe(true)
-    expect(declaredDoors(codeOf(fs.readFileSync(MANAGER, 'utf8'))).length, '一扇门都没读到，这条门禁正在空跑')
+    expect(servedDoors(codeOf(fs.readFileSync(MANAGER, 'utf8'))).length, 'manager 什么都不剩了，这条门禁正在空跑')
       .toBeGreaterThan(0)
   })
 
@@ -203,7 +222,7 @@ describe('「项目的活儿面」这一族', () => {
 
     const manager = codeOf(fs.readFileSync(MANAGER, 'utf8'))
     const unguarded: string[] = []
-    for (const door of declaredDoors(manager)) {
+    for (const door of servedDoors(manager)) {
       if (!door.startsWith('/:id')) continue
       const tail = door.slice('/:id'.length)
       const moved =
